@@ -629,10 +629,10 @@ export default function MichiganHuntMapPage() {
     <main className="flex-1 overflow-x-hidden bg-stone-950 text-stone-100 px-3.5 py-4 sm:p-6 pb-24">
       <div className="max-w-5xl mx-auto w-full flex flex-col gap-3.5">
         {/* Map Controls Bar */}
-        <section className="rounded-xl border border-stone-800 bg-stone-900/75 p-3 sm:p-4 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            {/* Sit Window Switcher (Morning / Evening + 10-Day Select) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+        <section className="rounded-xl border border-stone-800 bg-stone-900/75 p-3 sm:p-4 flex flex-col gap-2.5">
+          {/* Row 1: Hunt Window & Date Controls (left) + Drop Pin & Recenter (right) */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
               <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-950 border border-stone-800 shrink-0">
                 <button
                   type="button"
@@ -640,14 +640,14 @@ export default function MichiganHuntMapPage() {
                     setLoadingPins(true);
                     setPeriod('Morning');
                   }}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                     period === 'Morning'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-stone-400 hover:text-stone-200'
                   }`}
                 >
-                  <Sun className="w-3.5 h-3.5" />
-                  Morning Sit
+                  <Sun className="w-3.5 h-3.5 shrink-0" />
+                  <span>Morning Sit</span>
                 </button>
                 <button
                   type="button"
@@ -655,14 +655,14 @@ export default function MichiganHuntMapPage() {
                     setLoadingPins(true);
                     setPeriod('Evening');
                   }}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                     period === 'Evening'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-stone-400 hover:text-stone-200'
                   }`}
                 >
-                  <Sunset className="w-3.5 h-3.5" />
-                  Evening Sit
+                  <Sunset className="w-3.5 h-3.5 shrink-0" />
+                  <span>Evening Sit</span>
                 </button>
               </div>
 
@@ -673,7 +673,7 @@ export default function MichiganHuntMapPage() {
                   setLoadingPins(true);
                   setDayOffset(Number(e.target.value));
                 }}
-                className="min-h-[44px] flex-1 sm:max-w-[215px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                className="min-h-[44px] min-w-[205px] sm:w-[225px] shrink-0 bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
               >
                 {dayOptions.map((opt) => (
                   <option key={opt.dayOffset} value={opt.dayOffset}>
@@ -683,127 +683,129 @@ export default function MichiganHuntMapPage() {
               </select>
             </div>
 
-            {/* 3-Way Basemap Switcher + Radar + Drop Pin + Recenter */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 shrink-0">
-              <div
-                role="group"
-                aria-label="Map basemap style"
-                className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-stone-950 border border-stone-800"
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleTogglePlacePin}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  isPlacingPin
+                    ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white shadow-sm'
+                    : 'bg-amber-600 hover:bg-amber-500 border-amber-400/70 text-white shadow-sm'
+                }`}
               >
-                <button
-                  type="button"
-                  onClick={() => setTileStyle('dark')}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                    tileStyle === 'dark'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-stone-400 hover:text-stone-200'
-                  }`}
-                >
-                  <Moon className="w-3.5 h-3.5 shrink-0" />
-                  <span>Dark Map</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTileStyle('topo')}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                    tileStyle === 'topo'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-stone-400 hover:text-stone-200'
-                  }`}
-                >
-                  <Mountain className="w-3.5 h-3.5 shrink-0" />
-                  <span>Topo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTileStyle('satellite')}
-                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                    tileStyle === 'satellite'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-stone-400 hover:text-stone-200'
-                  }`}
-                >
-                  <Satellite className="w-3.5 h-3.5 shrink-0" />
-                  <span>Satellite</span>
-                </button>
-              </div>
+                {isPlacingPin ? (
+                  <>
+                    <X className="w-4 h-4 shrink-0" />
+                    <span>Cancel Pin</span>
+                  </>
+                ) : (
+                  <>
+                    <MapPinPlus className="w-4 h-4 shrink-0" />
+                    <span>Drop Pin</span>
+                  </>
+                )}
+              </button>
 
-              <div className="grid grid-cols-2 sm:flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleToggleRadar}
-                  aria-pressed={showRadar}
-                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
-                    showRadar
-                      ? 'bg-sky-600 hover:bg-sky-500 border-sky-400 text-white shadow-sm'
-                      : 'bg-stone-950 hover:bg-stone-800 border-stone-700 text-stone-200'
-                  }`}
-                >
-                  {loadingRadar ? (
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  ) : (
-                    <CloudRain
-                      className={`w-4 h-4 shrink-0 ${showRadar ? 'text-white' : 'text-sky-400'}`}
-                    />
-                  )}
-                  <span>Radar</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleWind}
-                  aria-pressed={showWind}
-                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
-                    showWind
-                      ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-400 text-white shadow-sm'
-                      : 'bg-stone-950 hover:bg-stone-800 border-stone-700 text-stone-200'
-                  }`}
-                >
-                  {loadingWind ? (
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                  ) : (
-                    <Wind
-                      className={`w-4 h-4 shrink-0 ${showWind ? 'text-white' : 'text-cyan-400'}`}
-                    />
-                  )}
-                  <span>Wind</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleTogglePlacePin}
-                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
-                    isPlacingPin
-                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white shadow-sm'
-                      : 'bg-amber-600 hover:bg-amber-500 border-amber-400/70 text-white shadow-sm'
-                  }`}
-                >
-                  {isPlacingPin ? (
-                    <>
-                      <X className="w-4 h-4 shrink-0" />
-                      <span>Cancel Pin</span>
-                    </>
-                  ) : (
-                    <>
-                      <MapPinPlus className="w-4 h-4 shrink-0" />
-                      <span>Drop Pin</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleRecenter}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors whitespace-nowrap"
-                >
-                  <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Recenter</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleRecenter}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              >
+                <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Recenter</span>
+              </button>
             </div>
           </div>
 
-          {/* Legend & Viewport Status */}
+          {/* Row 2: Map Layers (left) + Weather Overlays (right) */}
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 pt-2.5 border-t border-stone-800/70">
+            <div
+              role="group"
+              aria-label="Map basemap style"
+              className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-stone-950 border border-stone-800 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setTileStyle('dark')}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  tileStyle === 'dark'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5 shrink-0" />
+                <span>Dark Map</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTileStyle('topo')}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  tileStyle === 'topo'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Mountain className="w-3.5 h-3.5 shrink-0" />
+                <span>Topo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTileStyle('satellite')}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  tileStyle === 'satellite'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Satellite className="w-3.5 h-3.5 shrink-0" />
+                <span>Satellite</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleRadar}
+                aria-pressed={showRadar}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  showRadar
+                    ? 'bg-sky-600 hover:bg-sky-500 border-sky-400 text-white shadow-sm'
+                    : 'bg-stone-950 hover:bg-stone-800 border-stone-700 text-stone-200'
+                }`}
+              >
+                {loadingRadar ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <CloudRain
+                    className={`w-4 h-4 shrink-0 ${showRadar ? 'text-white' : 'text-sky-400'}`}
+                  />
+                )}
+                <span>Radar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleWind}
+                aria-pressed={showWind}
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  showWind
+                    ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-400 text-white shadow-sm'
+                    : 'bg-stone-950 hover:bg-stone-800 border-stone-700 text-stone-200'
+                }`}
+              >
+                {loadingWind ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <Wind
+                    className={`w-4 h-4 shrink-0 ${showWind ? 'text-white' : 'text-cyan-400'}`}
+                  />
+                )}
+                <span>Wind</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Row 3: Legend & Viewport Status */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-stone-800/80 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/20 text-emerald-300 border border-emerald-500/50 font-semibold">

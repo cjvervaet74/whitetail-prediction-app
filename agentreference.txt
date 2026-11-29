@@ -354,8 +354,10 @@ Exported Constants & Functions:
       with speed/cardinal badges and `450m` (`30°` spread) downwind scent cone
       `L.polygon` wedges on every saved stand (`emerald` Ideal / `amber`
       Acceptable / `rose` Blown).
-    * `/map` provides a **Wind** toolbar button and legend pill automatically
-      synced to viewport pan/zoom, Morning/Evening sit, and 10-day selector.
+    * `/map` organizes its top toolbar into two non-overlapping responsive rows
+      (Row 1: Morning/Evening Sit + `min-w-[205px]` 10-day date selector + Drop
+      Pin & Recenter; Row 2: Dark/Topo/Satellite basemap switcher + Radar & Wind
+      overlay toggles) above the wrapping Row 3 legend & viewport status bar.
   - Note on Next.js 16 Cache Components: client-only date labels (`new Date()`)
     in `src/app/map/page.tsx` use `useSyncExternalStore` with a static server
     snapshot so `/map` prerenders cleanly without blocking on current time.

@@ -1018,3 +1018,28 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Fix Hunt Map (/map) Top Toolbar Overlap with Two-Row Responsive Layout
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/app/map/page.tsx
+  - Refactored the top Map Controls Bar into two clean, non-overlapping
+    responsive rows above the legend/status bar (`flex flex-col gap-2.5`):
+    * Row 1 (Hunt Window & Date Controls): **Morning Sit / Evening Sit**
+      segmented toggle + `min-w-[205px] sm:w-[225px] shrink-0` 10-day forecast
+      `<select>` dropdown on the left, paired with **Drop Pin** and
+      **Recenter** (`min-h-[44px] shrink-0`) on the right.
+    * Row 2 (Map Layers & Overlays): **Dark Map / Topo / Satellite** segmented
+      switcher on the left, paired with **Radar** and **Wind** overlay toggles
+      (`min-h-[44px] shrink-0`) on the right.
+    * Row 3 (Legend & Viewport Status): Wrapping score pills, active Radar/Wind
+      legend indicators, and location count cleanly beneath both control rows.
+- agentreference.txt
+  - Updated Interactive Map UI toolbar structure notes.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
