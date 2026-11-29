@@ -12,7 +12,6 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   LocateFixed,
-  Layers,
   Sun,
   Sunset,
   X,
@@ -28,6 +27,9 @@ import {
   Star,
   Loader2,
   ArrowRight,
+  Moon,
+  Mountain,
+  Satellite,
 } from 'lucide-react';
 import { LIVINGSTON_COORDS, SitForecast, StandProfile } from '@/lib/huntEngine';
 import {
@@ -39,6 +41,7 @@ import {
 } from '@/lib/mapForecastService';
 import { usePersistedStands } from '@/lib/standStorage';
 import type { AuthUser } from '@/components/AuthModal';
+import type { HuntMapLayerStyle } from '@/components/HuntMapCanvas';
 
 const HuntMapCanvas = dynamic(() => import('@/components/HuntMapCanvas'), {
   ssr: false,
@@ -117,7 +120,7 @@ export default function MichiganHuntMapPage() {
 
   const [period, setPeriod] = useState<'Morning' | 'Evening'>('Morning');
   const [dayOffset, setDayOffset] = useState<number>(0);
-  const [tileStyle, setTileStyle] = useState<'map' | 'satellite'>('map');
+  const [tileStyle, setTileStyle] = useState<HuntMapLayerStyle>('dark');
   const [bounds, setBounds] = useState<MapViewportBounds | null>(null);
   const [pins, setPins] = useState<MapScoredPin[]>([]);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
@@ -367,26 +370,58 @@ export default function MichiganHuntMapPage() {
               </select>
             </div>
 
-            {/* Recenter & Tile Layer Actions */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleRecenter}
-                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors"
+            {/* Recenter & 3-Way Basemap Layer Switcher */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label="Map basemap style"
+                className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-stone-950 border border-stone-800"
               >
-                <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Recenter Stand</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setTileStyle('dark')}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                    tileStyle === 'dark'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5 shrink-0" />
+                  <span>Dark Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTileStyle('topo')}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                    tileStyle === 'topo'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Mountain className="w-3.5 h-3.5 shrink-0" />
+                  <span>Topo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTileStyle('satellite')}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                    tileStyle === 'satellite'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Satellite className="w-3.5 h-3.5 shrink-0" />
+                  <span>Satellite</span>
+                </button>
+              </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  setTileStyle((prev) => (prev === 'map' ? 'satellite' : 'map'))
-                }
-                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors"
+                onClick={handleRecenter}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors whitespace-nowrap"
               >
-                <Layers className="w-4 h-4 text-sky-400 shrink-0" />
-                <span>{tileStyle === 'map' ? 'Satellite View' : 'Topo / Map View'}</span>
+                <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Recenter</span>
               </button>
             </div>
           </div>

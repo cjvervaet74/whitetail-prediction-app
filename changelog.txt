@@ -543,3 +543,32 @@ Verification:
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack,
   including `/map`).
+
+[2026-11-29] Replace CARTO Basemap with Free Zero-API-Key Dark OSM, Topo & Satellite Layers
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/app/globals.css
+  - Added `.map-tiles-dark` CSS filter (`invert(100%) hue-rotate(180deg)
+    brightness(92%) contrast(90%)`) scoped solely to the OpenStreetMap tile
+    layer so custom score pins and popups stay un-inverted and vibrant.
+- src/components/HuntMapCanvas.tsx
+  - Removed CARTO (`cartocdn.com`) tile URLs to eliminate the API key
+    watermark.
+  - Added `HuntMapLayerStyle` (`'dark' | 'topo' | 'satellite'`) with three
+    free, zero-API-key basemap layers managed via a clean `L.LayerGroup`:
+    * **Dark Map (Default):** OpenStreetMap (`tile.openstreetmap.org`) with
+      `.map-tiles-dark` CSS dark styling.
+    * **Topo / Terrain:** OpenTopoMap (`{s}.tile.opentopomap.org`, `maxZoom: 17`)
+      for scouting funnels, ridges, and swamps.
+    * **Satellite:** Esri World Imagery + Esri `World_Boundaries_and_Places`
+      road and park reference labels overlay.
+- src/app/map/page.tsx
+  - Upgraded the map controls bar with a mobile-friendly 3-way basemap
+    switcher (**Dark Map** | **Topo** | **Satellite**) with 40–44px touch
+    targets alongside the Recenter button.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

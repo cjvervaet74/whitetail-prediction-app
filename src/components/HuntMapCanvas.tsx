@@ -7,27 +7,58 @@ import 'leaflet/dist/leaflet.css';
 import type { SitForecast } from '@/lib/huntEngine';
 import type { MapScoredPin, MapViewportBounds } from '@/lib/mapForecastService';
 
+export type HuntMapLayerStyle = 'dark' | 'topo' | 'satellite';
+
 export interface HuntMapCanvasProps {
   initialCenter: [number, number];
   initialZoom?: number;
   pins: MapScoredPin[];
   selectedPinId: string | null;
-  tileStyle: 'map' | 'satellite';
+  tileStyle: HuntMapLayerStyle;
   recenterTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
   onBoundsChange: (bounds: MapViewportBounds) => void;
   onSelectPin: (pin: MapScoredPin) => void;
 }
 
-const TILE_URLS: Record<'map' | 'satellite', { url: string; attribution: string }> = {
-  map: {
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-  },
-  satellite: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
-  },
-};
+function addTileLayersForStyle(group: L.LayerGroup, style: HuntMapLayerStyle): void {
+  group.clearLayers();
+
+  if (style === 'dark') {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+      className: 'map-tiles-dark',
+    }).addTo(group);
+    return;
+  }
+
+  if (style === 'topo') {
+    L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      attribution:
+        'Map data: &copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap (CC-BY-SA)',
+      maxZoom: 17,
+    }).addTo(group);
+    return;
+  }
+
+  // Satellite View: Esri World Imagery + crisp road/place reference labels overlay
+  L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+      maxZoom: 18,
+    }
+  ).addTo(group);
+
+  L.tileLayer(
+    'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    {
+      maxZoom: 18,
+      opacity: 0.85,
+    }
+  ).addTo(group);
+}
 
 function getPinColor(rating: SitForecast['rating']): string {
   switch (rating) {
@@ -102,10 +133,11 @@ export default function HuntMapCanvas({
 }: HuntMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const tileGroupRef = useRef<L.LayerGroup | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const initialCenterRef = useRef<[number, number]>(initialCenter);
   const initialZoomRef = useRef<number>(initialZoom);
+  const initialTileStyleRef = useRef<HuntMapLayerStyle>(tileStyle);
 
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onSelectPinRef = useRef(onSelectPin);
@@ -127,19 +159,17 @@ export default function HuntMapCanvas({
       center: initialCenterRef.current,
       zoom: initialZoomRef.current,
       minZoom: 6,
-      maxZoom: 16,
+      maxZoom: 17,
       zoomControl: true,
     });
 
-    const initialTiles = L.tileLayer(TILE_URLS.map.url, {
-      attribution: TILE_URLS.map.attribution,
-      maxZoom: 18,
-    }).addTo(map);
+    const tileGroup = L.layerGroup().addTo(map);
+    addTileLayersForStyle(tileGroup, initialTileStyleRef.current);
 
     const markersLayer = L.layerGroup().addTo(map);
 
     mapRef.current = map;
-    tileLayerRef.current = initialTiles;
+    tileGroupRef.current = tileGroup;
     markersLayerRef.current = markersLayer;
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -164,24 +194,16 @@ export default function HuntMapCanvas({
       map.off('zoomend', scheduleBoundsEmit);
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
+      tileGroupRef.current = null;
       markersLayerRef.current = null;
     };
   }, []);
 
-  // Switch Map vs Satellite tiles cleanly
+  // Switch Dark Map / Topo / Satellite tile layers cleanly
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (tileLayerRef.current) {
-      tileLayerRef.current.remove();
-    }
-    const cfg = TILE_URLS[tileStyle];
-    tileLayerRef.current = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: 18,
-    }).addTo(map);
+    const tileGroup = tileGroupRef.current;
+    if (!tileGroup) return;
+    addTileLayersForStyle(tileGroup, tileStyle);
   }, [tileStyle]);
 
   // Smoothly fly to recenter target when requested

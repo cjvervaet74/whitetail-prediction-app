@@ -277,8 +277,12 @@ Exported Constants & Functions:
   - `src/components/HuntMapCanvas.tsx` wraps Leaflet directly via `useRef`/
     `useEffect` (imported with `next/dynamic` `{ ssr: false }` inside
     `src/app/map/page.tsx`) to avoid React 19 peer-dependency conflicts,
-    rendering custom `L.divIcon` color-coded score pins with Map/Satellite
-    tiles and 350ms debounced `moveend`/`zoomend` events.
+    rendering custom `L.divIcon` color-coded score pins and 350ms debounced
+    `moveend`/`zoomend` events across three free, zero-API-key basemaps:
+    * `dark` (default): OpenStreetMap (`tile.openstreetmap.org`) styled with
+      `.map-tiles-dark` in `src/app/globals.css` (un-inverted pins/popups)
+    * `topo`: OpenTopoMap (`{s}.tile.opentopomap.org`, `maxZoom: 17`)
+    * `satellite`: Esri World Imagery + `World_Boundaries_and_Places` labels
   - Note on Next.js 16 Cache Components: client-only date labels (`new Date()`)
     in `src/app/map/page.tsx` use `useSyncExternalStore` with a static server
     snapshot so `/map` prerenders cleanly without blocking on current time.
