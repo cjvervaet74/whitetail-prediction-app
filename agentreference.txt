@@ -1,12 +1,13 @@
 ================================================================================
 AGENT REFERENCE - Whitetail Prediction App (whitetail-prediction-app)
 Target Audience: Google Gemini Agent / Continuation Context
-Last Updated: 2026-11-28
+Last Updated: 2026-11-29
 ================================================================================
 
 1. PROJECT OVERVIEW
 --------------------------------------------------------------------------------
 Name: whitetail-prediction-app
+Production Domain: https://miwhitetails.com (Vercel)
 Location: c:\whitetail-prediction-app
 Purpose:
   A Next.js web application for predicting whitetail deer hunting sit quality

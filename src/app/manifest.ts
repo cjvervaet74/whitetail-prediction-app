@@ -7,7 +7,9 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'Whitetail Predictor',
     description:
       '10-day whitetail deer movement, rut phase, and stand wind predictor for Michigan.',
+    id: '/',
     start_url: '/',
+    scope: '/',
     display: 'standalone',
     background_color: '#0c0a09',
     theme_color: '#059669',

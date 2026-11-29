@@ -635,3 +635,26 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-29] Production Domain Configuration (https://miwhitetails.com) & PWA Refresh
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/app/layout.tsx
+  - Added `metadataBase: new URL('https://miwhitetails.com')`,
+    `alternates: { canonical: '/' }`, and `openGraph` metadata
+    (`url: 'https://miwhitetails.com'`, `siteName: 'MI Whitetails — Whitetail
+    Movement & Stand Predictor'`, `type: 'website'`, and `/icon-512.png`
+    preview image).
+- src/app/manifest.ts
+  - Added explicit `id: '/'` and `scope: '/'` alongside `start_url: '/'` for
+    clean root-scoped PWA installation on `https://miwhitetails.com`.
+- public/sw.js
+  - Bumped service worker cache versions (`whitetail-shell-v3` and
+    `whitetail-data-v2`) so returning browsers refresh cached assets cleanly
+    on the production domain.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

@@ -22,9 +22,29 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://miwhitetails.com"),
   title: "Michigan Whitetail Predictor",
   description:
     "10-day whitetail deer movement, rut phase, and stand forecast for Michigan.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Michigan Whitetail Predictor",
+    description:
+      "10-day whitetail deer movement, rut phase, and stand forecast for Michigan.",
+    url: "https://miwhitetails.com",
+    siteName: "MI Whitetails — Whitetail Movement & Stand Predictor",
+    type: "website",
+    images: [
+      {
+        url: "/icon-512.png",
+        width: 512,
+        height: 512,
+        alt: "MI Whitetails — Whitetail Movement & Stand Predictor",
+      },
+    ],
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

@@ -1,6 +1,6 @@
 // public/sw.js
-const SHELL_CACHE = 'whitetail-shell-v2';
-const DATA_CACHE = 'whitetail-data-v1';
+const SHELL_CACHE = 'whitetail-shell-v3';
+const DATA_CACHE = 'whitetail-data-v2';
 
 const APP_SHELL_URLS = [
   '/',
