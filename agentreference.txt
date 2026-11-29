@@ -359,12 +359,13 @@ Exported Constants & Functions:
 - `src/app/api/admin/users/[id]/route.ts`: `PATCH` admin-only user password reset & block/unblock
 - `src/app/api/admin/change-password/route.ts`: `POST` admin-only self password rotation
 - `src/components/Navbar.tsx`           : Shared top navigation bar (`/`, `/map`, `/guide`, & conditional `/admin`)
+- `src/components/Footer.tsx`           : Shared global footer (`Urban Cowboy Restorations` copyright & quick links)
 - `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins
 - `src/components/AuthModal.tsx`        : Sign In / Create Account / Forced Set-New-Password modal
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
 - `src/components/PwaManager.tsx`       : Service worker registration & install banner
 - `src/app/manifest.ts`                 : Next.js 16 PWA web app manifest (`/manifest.webmanifest`)
-- `src/app/layout.tsx`                  : Root App Router layout, `<Navbar />`, viewport & PWA metadata
+- `src/app/layout.tsx`                  : Root App Router layout, `<Navbar />`, `<Footer />`, viewport & PWA metadata
 - `src/app/globals.css`                 : Global Tailwind CSS styles
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
 - `src/app/map/page.tsx`                : Interactive statewide Michigan Hunt Map (`'use client'`)

@@ -856,3 +856,33 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Global Footer & Urban Cowboy Restorations Copyright Attribution
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/components/Footer.tsx
+  - Created a responsive, dark-mode global footer displaying a Cache-Components-
+    safe dynamic copyright notice (`© {year} Urban Cowboy Restorations. All
+    rights reserved.`) with an external hyperlink (`target="_blank"
+    rel="noopener noreferrer"`) and `ExternalLink` icon pointing to
+    `https://urbancowboy.us/`.
+  - Added secondary branding (`MI Whitetails • Whitetail Movement & Stand
+    Predictor`), quick links to **How It Works** (`/guide`) and **Michigan DNR
+    Deer Regs**, and mobile bottom padding (`pb-20 sm:pb-8`) so the floating
+    PWA install banner never obscures the copyright line.
+
+Modified Files:
+- src/app/layout.tsx
+  - Mounted `<Footer />` beneath `{children}` inside a `min-h-screen flex
+    flex-col` layout shell so the footer renders consistently at the bottom of
+    every route (`/`, `/map`, `/guide`, `/admin`) without awkward scrollbars.
+- agentreference.txt
+  - Added `src/components/Footer.tsx` to the File Map and updated `layout.tsx`
+    entry.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
