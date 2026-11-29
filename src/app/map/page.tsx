@@ -61,6 +61,7 @@ import {
   getMapDayOptions,
 } from '@/lib/mapForecastService';
 import { RadarDataset, fetchLiveRadarDataset } from '@/lib/radarService';
+import { WindVectorPoint, fetchViewportWindVectors } from '@/lib/windOverlayService';
 import { usePersistedStands } from '@/lib/standStorage';
 import type { AuthUser } from '@/components/AuthModal';
 import type { HuntMapLayerStyle } from '@/components/HuntMapCanvas';
@@ -190,6 +191,12 @@ export default function MichiganHuntMapPage() {
   const [radarFrameIndex, setRadarFrameIndex] = useState<number | null>(null);
   const [loadingRadar, setLoadingRadar] = useState<boolean>(false);
 
+  // Wind Direction & Scent-Drift overlay state
+  const [showWind, setShowWind] = useState<boolean>(false);
+  const [windVectors, setWindVectors] = useState<WindVectorPoint[]>([]);
+  const [loadingWind, setLoadingWind] = useState<boolean>(false);
+  const windFetchCounterRef = useRef<number>(0);
+
   // Drop Custom Pin placement state
   const [isPlacingPin, setIsPlacingPin] = useState<boolean>(false);
   const [droppedPin, setDroppedPin] = useState<{ lat: number; lon: number } | null>(null);
@@ -293,6 +300,48 @@ export default function MichiganHuntMapPage() {
       : -1;
   const activeRadarFrame =
     effectiveRadarIndex >= 0 ? activeRadarFrames[effectiveRadarIndex] : null;
+
+  const selectedDateStr = dayOptions[dayOffset]?.dateStr ?? dayOptions[0]?.dateStr ?? '2026-11-15';
+
+  // Sync 4x4 Wind Direction Vectors whenever viewport, dayOffset, or sit period changes
+  useEffect(() => {
+    if (!showWind || !bounds) return;
+    const reqId = ++windFetchCounterRef.current;
+    let isCancelled = false;
+    const targetDate = new Date(`${selectedDateStr}T12:00:00`);
+
+    fetchViewportWindVectors({
+      bounds,
+      targetDate,
+      targetPeriod: period,
+    })
+      .then((vectors) => {
+        if (isCancelled || reqId !== windFetchCounterRef.current) return;
+        setWindVectors(vectors);
+        setLoadingWind(false);
+      })
+      .catch(() => {
+        if (isCancelled || reqId !== windFetchCounterRef.current) return;
+        setLoadingWind(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [showWind, bounds, selectedDateStr, period]);
+
+  const handleToggleWind = () => {
+    setShowWind((prev) => {
+      const next = !prev;
+      if (next) {
+        if (bounds) setLoadingWind(true);
+      } else {
+        setLoadingWind(false);
+        setWindVectors([]);
+      }
+      return next;
+    });
+  };
 
   // Batch score viewport pins whenever bounds, stands, dayOffset, or period change
   useEffect(() => {
@@ -679,7 +728,7 @@ export default function MichiganHuntMapPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 sm:flex items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleToggleRadar}
@@ -698,6 +747,26 @@ export default function MichiganHuntMapPage() {
                     />
                   )}
                   <span>Radar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleWind}
+                  aria-pressed={showWind}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                    showWind
+                      ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-400 text-white shadow-sm'
+                      : 'bg-stone-950 hover:bg-stone-800 border-stone-700 text-stone-200'
+                  }`}
+                >
+                  {loadingWind ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <Wind
+                      className={`w-4 h-4 shrink-0 ${showWind ? 'text-white' : 'text-cyan-400'}`}
+                    />
+                  )}
+                  <span>Wind</span>
                 </button>
 
                 <button
@@ -810,6 +879,24 @@ export default function MichiganHuntMapPage() {
                   )}
                 </div>
               )}
+
+              {showWind && (
+                <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/70 text-cyan-200 border border-cyan-500/50 font-semibold">
+                  <Wind className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <span>Wind Overlay • Arrows show downwind drift</span>
+                  <span className="text-cyan-400/60" aria-hidden="true">
+                    |
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-stone-200">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                    <span>Safe</span>
+                    <span className="w-2 h-2 rounded-full bg-amber-400 ml-0.5" aria-hidden="true" />
+                    <span>Neutral</span>
+                    <span className="w-2 h-2 rounded-full bg-rose-400 ml-0.5" aria-hidden="true" />
+                    <span>Blown</span>
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="inline-flex items-center gap-1.5 text-stone-400">
@@ -868,6 +955,8 @@ export default function MichiganHuntMapPage() {
             radarTileUrl={activeRadarFrame?.tileUrl ?? null}
             radarAttribution={radarDataset?.attribution}
             radarMaxNativeZoom={radarDataset?.maxNativeZoom}
+            showWind={showWind}
+            windVectors={windVectors}
             recenterTarget={recenterTarget}
             isPlacingPin={isPlacingPin}
             droppedPin={droppedPin}

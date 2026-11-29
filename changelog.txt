@@ -975,3 +975,46 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Optional Wind Direction & Stand Scent-Drift Overlay on Interactive Hunt Map (/map)
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/lib/windOverlayService.ts
+  - Added zero-API-key Open-Meteo multi-coordinate batch wind grid loader
+    (`fetchViewportWindVectors`) generating a `4x4` (16-point) coordinate grid
+    inside the active viewport bounds, snapping cache coordinates to `0.1°`
+    increments (`Map` cache keyed by `lat,lon,dateStr,period` with 15-min TTL
+    pre-populated across all 10 forecast days and both Morning/Evening sits).
+  - Returns `WindVectorPoint[]` with meteorological `fromDeg`, downwind travel
+    direction `toDeg = (fromDeg + 180) % 360`, `speedMph`, `gustMph`, and
+    16-point `cardinal`.
+
+Modified Files:
+- src/components/HuntMapCanvas.tsx
+  - Added `showWind` and `windVectors` props managed via a dedicated
+    `windLayerGroupRef` in an isolated `[showWind, windVectors, pins]`
+    `useEffect` (never re-creating the base `L.map` instance or basemap/radar
+    layers).
+  - Rendered non-interactive rotated SVG downwind arrows pointing toward
+    `toDeg` with compact speed/cardinal badges color-coded by wind speed
+    (sky/cyan `4–14 mph`, amber `15–21 mph`, rose `22+ mph` / `25+ mph` gusts).
+  - Rendered directional `L.polygon` downwind scent cones (`450m` long, `30°`
+    curved wedge spread) from every visible saved user stand (`pin.isSavedStand`)
+    tinted emerald (`Ideal`), amber (`Acceptable`), or rose (`Blown`).
+- src/app/map/page.tsx
+  - Added a **`Wind`** toggle button (`Wind` icon, `min-h-[44px]`) in the top
+    map toolbar right beside **Radar** and the basemap switcher.
+  - Synced `windVectors` automatically on viewport pan/zoom, Morning/Evening
+    sit switches, and 10-day forecast selector changes, plus added a compact
+    `Wind Overlay • Arrows show downwind drift` legend pill with Safe/Neutral/
+    Blown scent-cone key when active.
+- agentreference.txt
+  - Documented `src/lib/windOverlayService.ts` and the `HuntMapCanvas` wind
+    overlay props in the Interactive Map notes and File Map.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

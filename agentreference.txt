@@ -341,6 +341,21 @@ Exported Constants & Functions:
       basemaps and score markers never re-initialize when radar toggles.
     * `/map` provides a **Radar** toolbar button, 5-minute auto-refresh while
       active, compact timestamp/precip legend pill, and past-frame stepper.
+  - Wind Direction & Stand Scent-Drift Overlay (`src/lib/windOverlayService.ts`,
+    `showWind`, `windVectors`):
+    * `fetchViewportWindVectors()` samples a `4x4` (16-point) coordinate grid
+      inside the active viewport via Open-Meteo's batch endpoint
+      (`wind_speed_10m,wind_direction_10m,wind_gusts_10m`, `0.1°`-snapped
+      15-min in-memory cache keyed by `lat,lon,dateStr,period`, pre-populating
+      all 10 days & both Morning/Evening slots).
+    * `HuntMapCanvas.tsx` manages a dedicated `windLayerGroupRef` in an
+      isolated `[showWind, windVectors, pins]` `useEffect`, rendering
+      non-interactive rotated SVG downwind arrows (`toDeg = (fromDeg + 180) % 360`)
+      with speed/cardinal badges and `450m` (`30°` spread) downwind scent cone
+      `L.polygon` wedges on every saved stand (`emerald` Ideal / `amber`
+      Acceptable / `rose` Blown).
+    * `/map` provides a **Wind** toolbar button and legend pill automatically
+      synced to viewport pan/zoom, Morning/Evening sit, and 10-day selector.
   - Note on Next.js 16 Cache Components: client-only date labels (`new Date()`)
     in `src/app/map/page.tsx` use `useSyncExternalStore` with a static server
     snapshot so `/map` prerenders cleanly without blocking on current time.
@@ -362,6 +377,7 @@ Exported Constants & Functions:
 - `src/lib/weatherService.ts`           : Dynamic Open-Meteo + SunCalc forecast loader
 - `src/lib/mapForecastService.ts`       : Open-Meteo batch viewport scoring & in-memory cache
 - `src/lib/radarService.ts`             : Zero-key RainViewer live precipitation radar loader + NEXRAD fallback
+- `src/lib/windOverlayService.ts`       : Open-Meteo 4x4 viewport wind vector grid & 0.1°-snapped cache
 - `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS` & stand validation/normalization
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
 - `src/lib/db.ts`                       : Neon/PostgreSQL schema migrations, admin seed & user/stand queries

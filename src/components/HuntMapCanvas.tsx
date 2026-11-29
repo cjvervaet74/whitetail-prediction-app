@@ -6,6 +6,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { SitForecast } from '@/lib/huntEngine';
 import type { MapScoredPin, MapViewportBounds } from '@/lib/mapForecastService';
+import type { WindVectorPoint } from '@/lib/windOverlayService';
 
 export type HuntMapLayerStyle = 'dark' | 'topo' | 'satellite';
 
@@ -19,6 +20,8 @@ export interface HuntMapCanvasProps {
   radarTileUrl: string | null;
   radarAttribution?: string;
   radarMaxNativeZoom?: number;
+  showWind: boolean;
+  windVectors: WindVectorPoint[];
   recenterTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
   isPlacingPin: boolean;
   droppedPin: { lat: number; lon: number } | null;
@@ -133,6 +136,153 @@ function createDroppedPinDivIcon(): L.DivIcon {
   });
 }
 
+function getWindArrowPalette(vec: WindVectorPoint): {
+  stroke: string;
+  pillBg: string;
+  pillBorder: string;
+  pillText: string;
+} {
+  if (vec.speedMph >= 22 || vec.gustMph >= 25) {
+    return {
+      stroke: '#fb7185',
+      pillBg: 'rgba(136, 19, 55, 0.86)',
+      pillBorder: 'rgba(251, 113, 133, 0.75)',
+      pillText: '#ffe4e6',
+    };
+  }
+  if (vec.speedMph >= 15) {
+    return {
+      stroke: '#fbbf24',
+      pillBg: 'rgba(120, 53, 15, 0.86)',
+      pillBorder: 'rgba(251, 191, 36, 0.75)',
+      pillText: '#fef3c7',
+    };
+  }
+  if (vec.speedMph >= 4) {
+    return {
+      stroke: '#38bdf8',
+      pillBg: 'rgba(12, 74, 110, 0.84)',
+      pillBorder: 'rgba(56, 189, 248, 0.7)',
+      pillText: '#e0f2fe',
+    };
+  }
+  return {
+    stroke: '#cbd5e1',
+    pillBg: 'rgba(28, 25, 23, 0.82)',
+    pillBorder: 'rgba(168, 162, 158, 0.6)',
+    pillText: '#e7e5e4',
+  };
+}
+
+function createWindArrowDivIcon(vec: WindVectorPoint): L.DivIcon {
+  const palette = getWindArrowPalette(vec);
+  const html = `
+    <div style="pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;">
+      <svg
+        width="26"
+        height="26"
+        viewBox="0 0 24 24"
+        fill="none"
+        style="transform:rotate(${vec.toDeg}deg);filter:drop-shadow(0 1px 3px rgba(0,0,0,0.85));"
+      >
+        <path
+          d="M12 21V4M12 4L6.5 9.8M12 4L17.5 9.8"
+          stroke="${palette.stroke}"
+          stroke-width="2.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span style="padding:1px 6px;border-radius:9999px;background:${palette.pillBg};border:1px solid ${palette.pillBorder};color:${palette.pillText};font-size:10px;font-weight:700;line-height:14px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.5);">
+        ${vec.speedMph} mph ${vec.cardinal}
+      </span>
+    </div>
+  `;
+
+  return L.divIcon({
+    html,
+    className: 'whitetail-wind-vector',
+    iconSize: [78, 44],
+    iconAnchor: [39, 22],
+  });
+}
+
+function computeDestinationLatLng(
+  lat: number,
+  lon: number,
+  bearingDeg: number,
+  distanceMeters: number
+): [number, number] {
+  const earthRadiusMeters = 6371000;
+  const angularDistance = distanceMeters / earthRadiusMeters;
+  const bearingRad = (bearingDeg * Math.PI) / 180;
+  const latRad = (lat * Math.PI) / 180;
+  const lonRad = (lon * Math.PI) / 180;
+
+  const sinLat = Math.sin(latRad);
+  const cosLat = Math.cos(latRad);
+  const sinAng = Math.sin(angularDistance);
+  const cosAng = Math.cos(angularDistance);
+
+  const destLatRad = Math.asin(
+    sinLat * cosAng + cosLat * sinAng * Math.cos(bearingRad)
+  );
+  const destLonRad =
+    lonRad +
+    Math.atan2(
+      Math.sin(bearingRad) * sinAng * cosLat,
+      cosAng - sinLat * Math.sin(destLatRad)
+    );
+
+  return [(destLatRad * 180) / Math.PI, (destLonRad * 180) / Math.PI];
+}
+
+function buildScentConePolygonCoords(
+  lat: number,
+  lon: number,
+  downwindBearingDeg: number,
+  lengthMeters = 450,
+  spreadDeg = 30
+): [number, number][] {
+  const halfSpread = spreadDeg / 2;
+  const arcSteps = 6;
+  const coords: [number, number][] = [[lat, lon]];
+
+  for (let i = 0; i <= arcSteps; i++) {
+    const bearing =
+      (downwindBearingDeg - halfSpread + (spreadDeg * i) / arcSteps + 360) % 360;
+    coords.push(computeDestinationLatLng(lat, lon, bearing, lengthMeters));
+  }
+
+  return coords;
+}
+
+function getScentConeColors(windStatus: SitForecast['windStatus']): {
+  color: string;
+  fillColor: string;
+  fillOpacity: number;
+} {
+  if (windStatus === 'Ideal') {
+    return {
+      color: '#34d399',
+      fillColor: '#10b981',
+      fillOpacity: 0.28,
+    };
+  }
+  if (windStatus === 'Blown') {
+    return {
+      color: '#fb7185',
+      fillColor: '#e11d48',
+      fillOpacity: 0.34,
+    };
+  }
+  return {
+    color: '#fbbf24',
+    fillColor: '#f59e0b',
+    fillOpacity: 0.26,
+  };
+}
+
 function extractBounds(map: L.Map): MapViewportBounds {
   const b = map.getBounds();
   const c = map.getCenter();
@@ -156,6 +306,8 @@ export default function HuntMapCanvas({
   radarTileUrl,
   radarAttribution = 'Radar &copy; RainViewer',
   radarMaxNativeZoom = 7,
+  showWind,
+  windVectors,
   recenterTarget,
   isPlacingPin,
   droppedPin,
@@ -167,6 +319,7 @@ export default function HuntMapCanvas({
   const mapRef = useRef<L.Map | null>(null);
   const tileGroupRef = useRef<L.LayerGroup | null>(null);
   const radarLayerRef = useRef<L.TileLayer | null>(null);
+  const windLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const droppedMarkerRef = useRef<L.Marker | null>(null);
 
@@ -270,6 +423,8 @@ export default function HuntMapCanvas({
       droppedMarkerRef.current = null;
       radarLayerRef.current?.remove();
       radarLayerRef.current = null;
+      windLayerGroupRef.current?.remove();
+      windLayerGroupRef.current = null;
       map.remove();
       mapRef.current = null;
       tileGroupRef.current = null;
@@ -307,6 +462,62 @@ export default function HuntMapCanvas({
       radarLayerRef.current = layer;
     }
   }, [showRadar, radarTileUrl]);
+
+  // Isolated Wind Direction Arrows & Saved Stand Downwind Scent Cones
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!showWind) {
+      if (windLayerGroupRef.current) {
+        windLayerGroupRef.current.clearLayers();
+        map.removeLayer(windLayerGroupRef.current);
+        windLayerGroupRef.current = null;
+      }
+      return;
+    }
+
+    let group = windLayerGroupRef.current;
+    if (!group) {
+      group = L.layerGroup().addTo(map);
+      windLayerGroupRef.current = group;
+    } else {
+      group.clearLayers();
+    }
+
+    // 1. Regional 4x4 Wind Flow Arrows (pointing downwind toward `toDeg`)
+    for (const vec of windVectors) {
+      L.marker([vec.lat, vec.lon], {
+        icon: createWindArrowDivIcon(vec),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: -100,
+      }).addTo(group);
+    }
+
+    // 2. Saved Stand Downwind Scent Cones (~450m long, 30° spread)
+    for (const pin of pins) {
+      if (!pin.isSavedStand) continue;
+      const downwindBearing = (pin.activeSit.windDirDegrees + 180) % 360;
+      const coneCoords = buildScentConePolygonCoords(
+        pin.lat,
+        pin.lon,
+        downwindBearing,
+        450,
+        30
+      );
+      const style = getScentConeColors(pin.activeSit.windStatus);
+
+      L.polygon(coneCoords, {
+        color: style.color,
+        fillColor: style.fillColor,
+        fillOpacity: style.fillOpacity,
+        weight: 1.6,
+        dashArray: '4 3',
+        interactive: false,
+      }).addTo(group);
+    }
+  }, [showWind, windVectors, pins]);
 
   // Refresh Leaflet layout whenever Drop Pin mode or drawers shift viewport layout
   const hasDroppedPin = droppedPin !== null;
