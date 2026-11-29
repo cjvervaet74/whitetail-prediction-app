@@ -29,9 +29,12 @@ UI Library:     React 19.3.0 / React DOM 19.3.0
 Language:       TypeScript 5 (strict mode, path alias `@/*` -> `./src/*`)
 Styling:        Tailwind CSS 4.3.3 (`@tailwindcss/turbopack` 4.3.3)
 Linting:        ESLint 9 + `eslint-config-next` 16.4.6
-Domain Libs:    `suncalc` ^2.1.4 (solar/sunrise/sunset calculations)
+Domain Libs:    `suncalc` ^2.1.4 (solar/lunar calculations)
                 `@types/suncalc` ^1.9.2 (devDependency)
                 `lucide-react` ^1.83.0 (UI icons)
+Auth & DB:      `bcryptjs` ^3.0.3 (password hashing, built-in TS types)
+                `jose` (Edge-compatible JWT sessions)
+                `@neondatabase/serverless` (Vercel Postgres / Neon driver)
 
 
 3. IMPORTANT AGENT / FRAMEWORK NOTES
@@ -249,9 +252,25 @@ Exported Constants & Functions:
     `getPublicLandById`, `getPublicLandsForCounty`, `getMichiganTimeZone`,
     `resolveStandLocation`.
 
+`src/lib/db.ts` & `src/lib/auth.ts` (Accounts & Cloud Stand Sync):
+  - Vercel / Production Env Vars (see `.env.example`):
+      * `DATABASE_URL` (or `POSTGRES_URL`): Neon / Vercel Postgres connection string
+      * `AUTH_SECRET`: Strong random secret for signing 30-day `wt_session` JWT cookies
+  - Auto-created PostgreSQL tables: `users` (`id`, `username`, `password_hash`,
+    `created_at`) and `user_stands` (`user_id`, `stands_json JSONB`,
+    `active_stand_id`, `updated_at`).
+  - API Route Handlers:
+      * `POST /api/auth/register` (validates username/password, imports guest stands)
+      * `POST /api/auth/login`
+      * `POST /api/auth/logout`
+      * `GET /api/auth/me`
+      * `GET` & `PUT /api/stands` (requires valid `wt_session` cookie)
+  - Note: `public/sw.js` explicitly bypasses caching for `/api/*` paths.
+
 
 7. FILE MAP
 --------------------------------------------------------------------------------
+- `.env.example`                        : Required Vercel/local env vars (`DATABASE_URL`, `AUTH_SECRET`)
 - `package.json` / `package-lock.json`  : Project config and dependencies
 - `tsconfig.json`                       : TypeScript configuration
 - `next.config.ts`                      : Next.js config
@@ -261,9 +280,18 @@ Exported Constants & Functions:
 - `agentreference.txt`                  : This agent handoff/reference document
 - `src/lib/michiganLands.ts`            : All 83 MI counties & DNR public lands dataset
 - `src/lib/geocodingService.ts`         : Open-Meteo Michigan ZIP/town geocoding helper
-- `src/lib/huntEngine.ts`               : Whitetail scoring engine & UP/NLP/SLP DNR rules
+- `src/lib/huntEngine.ts`               : Whitetail scoring engine, DNR legal hours & lunar logic
 - `src/lib/weatherService.ts`           : Dynamic Open-Meteo + SunCalc forecast loader
-- `src/lib/standStorage.ts`             : SSR-safe `localStorage` stand persistence hook
+- `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS` & stand validation/normalization
+- `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
+- `src/lib/db.ts`                       : Neon/PostgreSQL schema init & user/stand queries
+- `src/lib/auth.ts`                     : `jose` JWT signing & Next.js 16 async `cookies()` session helpers
+- `src/app/api/auth/register/route.ts`  : `POST` username/password registration & guest stand import
+- `src/app/api/auth/login/route.ts`     : `POST` credential verification & session cookie issuance
+- `src/app/api/auth/logout/route.ts`    : `POST` session cookie clearing
+- `src/app/api/auth/me/route.ts`        : `GET` active authenticated user lookup
+- `src/app/api/stands/route.ts`         : `GET` & `PUT` per-user cloud stand persistence
+- `src/components/AuthModal.tsx`        : Sign In / Create Account modal with guest stand migration
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
 - `src/components/PwaManager.tsx`       : Service worker registration & install banner
 - `src/app/manifest.ts`                 : Next.js 16 PWA web app manifest (`/manifest.webmanifest`)

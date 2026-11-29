@@ -431,3 +431,65 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-28] Lightweight Username/Password Auth & Cloud Stand Sync (PostgreSQL / Neon)
+--------------------------------------------------------------------------------
+
+Dependencies Installed:
+- `bcryptjs` (^3.0.3, includes built-in TypeScript types)
+- `jose` (Edge-compatible JWT signing/verification)
+- `@neondatabase/serverless` (Vercel Postgres / Neon serverless SQL client)
+
+Added Files:
+- .env.example
+  - Documented required environment variables: `DATABASE_URL` (or `POSTGRES_URL`)
+    and `AUTH_SECRET`.
+- src/lib/db.ts
+  - Added Neon/PostgreSQL serverless storage layer reading
+    `process.env.DATABASE_URL || process.env.POSTGRES_URL` with graceful
+    `DatabaseConfigError` handling when unset.
+  - Auto-initializes `users` (`id`, `username`, `password_hash`, `created_at`)
+    and `user_stands` (`user_id`, `stands_json JSONB`, `active_stand_id`,
+    `updated_at`) tables on first query.
+  - Exported `createUser`, `findUserByUsername`, `getUserStands`,
+    `saveUserStands`, and `isDatabaseConfigured`.
+- src/lib/auth.ts
+  - Implemented 30-day HS256 JWT session signing/verification with `jose` and
+    HTTP-only `wt_session` cookie helpers (`sameSite: 'lax'`, `secure` in
+    production) using Next.js 16 async `cookies()`.
+- src/lib/standDefaults.ts
+  - Extracted shared `DEFAULT_STANDS`, `normalizeStand()`, and
+    `sanitizeStandList()` for use across both server API Route Handlers and
+    client `localStorage` fallback.
+- src/app/api/auth/register/route.ts (`POST`), login/route.ts (`POST`),
+  logout/route.ts (`POST`), me/route.ts (`GET`), and src/app/api/stands/route.ts
+  (`GET`, `PUT`)
+  - Implemented username/password registration (3-24 chars, min 6-char
+    password, bcrypt hashing, optional guest stand import), login, logout,
+    session lookup, and per-user isolated cloud stand persistence.
+- src/components/AuthModal.tsx
+  - Created mobile-friendly Sign In / Create Account modal (username + password
+    only, zero PII/email) with checked-by-default guest stand migration toggle.
+
+Modified Files:
+- src/lib/standStorage.ts
+  - Reused shared `DEFAULT_STANDS` and `normalizeStand` from `standDefaults.ts`.
+- src/components/StandManagerModal.tsx
+  - Added Guest mode vs. Cloud sync banner with direct `"Sign In / Create
+    Account"` shortcut.
+- src/app/page.tsx
+  - Added compact Account & Cloud Sync bar (`Sign In / Save Stands` pill when
+    logged out; `@username • Sign Out` + sync indicator when signed in).
+  - Automatically loads `/api/stands` on login/session restore and syncs every
+    stand create/edit/delete/reset/selection change via `PUT /api/stands`,
+    while preserving seamless `localStorage` guest browsing.
+- public/sw.js
+  - Updated cache version (`whitetail-shell-v2`) and bypassed service-worker
+    caching for same-origin `/api/*` requests so auth & user stand data never
+    serves stale responses.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack,
+  including all `/api/auth/*` and `/api/stands` routes).

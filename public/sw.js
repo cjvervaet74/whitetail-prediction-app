@@ -1,5 +1,5 @@
 // public/sw.js
-const SHELL_CACHE = 'whitetail-shell-v1';
+const SHELL_CACHE = 'whitetail-shell-v2';
 const DATA_CACHE = 'whitetail-data-v1';
 
 const APP_SHELL_URLS = [
@@ -60,8 +60,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin app shell & static assets
+  // Same-origin app shell & static assets (never cache authenticated /api/* routes)
   if (url.origin === self.location.origin) {
+    if (url.pathname.startsWith('/api/')) {
+      return;
+    }
+
     // Navigation requests: network-first with cached '/' fallback
     if (request.mode === 'navigate') {
       event.respondWith(

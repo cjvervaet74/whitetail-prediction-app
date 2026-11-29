@@ -9,6 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.2.18",
     "lucide-react": "^1.83.0",
     "next": "16.4.6",
     "react": "19.3.0",

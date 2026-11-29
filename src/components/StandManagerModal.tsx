@@ -71,6 +71,8 @@ interface StandManagerModalProps {
   isOpen: boolean;
   stands: StandProfile[];
   selectedStandId: string;
+  username?: string | null;
+  onOpenAuth?: () => void;
   onClose: () => void;
   onSaveStand: (stand: StandProfile) => void;
   onDeleteStand: (standId: string) => void;
@@ -143,6 +145,8 @@ export function StandManagerModal({
   isOpen,
   stands,
   selectedStandId,
+  username,
+  onOpenAuth,
   onClose,
   onSaveStand,
   onDeleteStand,
@@ -403,6 +407,33 @@ export function StandManagerModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Guest vs Cloud Sync Banner */}
+        <div className="px-4 sm:px-5 py-2 border-b border-stone-800 bg-stone-950/60 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          {username ? (
+            <span className="text-emerald-300 font-medium">
+              Signed in as <strong>@{username}</strong> — stand changes sync automatically to the cloud.
+            </span>
+          ) : (
+            <>
+              <span className="text-stone-400">
+                Guest mode: Sign in to save stands across devices.
+              </span>
+              {onOpenAuth && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAuth();
+                  }}
+                  className="text-emerald-400 hover:text-emerald-300 font-semibold underline"
+                >
+                  Sign In / Create Account
+                </button>
+              )}
+            </>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-stone-800">
