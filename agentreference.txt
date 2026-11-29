@@ -150,14 +150,18 @@ Exported Types:
     (0-100), and `reasons` (up to 4).
   - `RutPhaseName`: `'Early Season' | 'Pre-Rut' | 'Peak Rut' | 'Post-Rut & Lockdown' | 'Late Season'`
   - `RutBiologyDetails`: `{ phaseName, basePoints, dateWindow, doeEstrusStatus, buckRutActivity, primaryBehavior, bestTimeOfDay }`
+  - `DnrLegalHours`: `{ zone: 'A' | 'B' | 'C' | 'D', offsetMinutes: number, legalStart: string, legalStop: string, timezoneLabel: 'ET' | 'CT', legalStartMs: number, legalStopMs: number }`
   - `DayForecast`: Full day wrapper containing `date`, `dayOfWeek`,
     `seasonStatus`, `rutPhase`, `rutBiology`, `dailySummary`, `lunar`,
-    `sunrise`, `sunset`, `morning`, `evening`.
+    `dnrLegalHours`, `sunrise`, `sunset`, `morning`, `evening`.
 
 Exported Constants & Functions:
   - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
   - `degreesToCardinal(deg)`: Maps 0-360 degrees to 16-point compass string.
   - `getLunarPhaseName(phaseValue)`: Maps `0.0–1.0` lunar phase into 8 phases.
+  - `getDnrLegalShootingHours(date, dnrTimeZone, isCentralTime?)`: Computes
+    official Michigan DNR legal start/stop shooting hours from the Zone A
+    meridian (`42.65, -83.85`) + zone offset (`+0/+6/+12/+18m`) in `ET` or `CT`.
   - `decodeWmoWeatherCode(code)`: Maps standard WMO codes (0–99) to hunter-
     friendly sky/precip labels and `WeatherConditionCategory`.
   - `getMichiganSeason(date, region = 'SLP')`: 2026-2027 Michigan DNR rules
@@ -213,9 +217,12 @@ Exported Constants & Functions:
     apparent_temperature_max,apparent_temperature_min,
     precipitation_probability_max,precipitation_sum,snowfall_sum,
     wind_gusts_10m_max`.
+  - Legal shooting hours via `getDnrLegalShootingHours(dateObj, dnrTimeZone,
+    isCentralTime)` aligned directly with Morning Sit `startTime` (`legalStart`)
+    and Evening Sit `endTime` (`legalStop`).
   - Solar windows via `SunCalc.getTimes(dateObj, lat, lon, 0, utcOffsetMinutes)` (null-safe):
-      * Morning sit: sunrise - 30 min to sunrise + 180 min (sampled at ~8:00 AM)
-      * Evening sit: sunset - 150 min to sunset + 30 min (sampled at ~5:00 PM)
+      * Morning sit: `legalStart` to `legalStart + 210 min` (sampled at ~8:00 AM)
+      * Evening sit: `legalStop - 180 min` to `legalStop` (sampled at ~5:00 PM)
   - Lunar intelligence via `SunCalc.getMoonIllumination()`,
     `SunCalc.getMoonTimes(dateObj, lat, lon, utcOffsetMinutes)`, and a 10-minute
     `SunCalc.getMoonPosition()` altitude-scan fallback for Overhead/Underfoot
@@ -234,8 +241,10 @@ Exported Constants & Functions:
     nearest-county fallback when `admin2` is absent.
 
 `src/lib/michiganLands.ts`:
-  - `MICHIGAN_COUNTIES` (all 83 counties) & `MICHIGAN_PUBLIC_LANDS` (90+ DNR
-    tracts with multi-county `countyIds` arrays).
+  - `MICHIGAN_COUNTIES` (all 83 counties with `region`, official WCO 2.5
+    `dnrTimeZone: 'A' | 'B' | 'C' | 'D'`, and `isCentralTime` on Dickinson,
+    Gogebic, Iron, and Menominee) & `MICHIGAN_PUBLIC_LANDS` (90+ DNR tracts
+    with multi-county `countyIds` arrays).
   - Helpers: `getCountyById`, `formatCountyName`, `findCountyByAdmin2`,
     `getPublicLandById`, `getPublicLandsForCounty`, `getMichiganTimeZone`,
     `resolveStandLocation`.

@@ -7,13 +7,19 @@ import {
   DailyWeatherSummary,
   LunarData,
   decodeWmoWeatherCode,
+  getDnrLegalShootingHours,
   getLunarPhaseName,
   getMichiganSeason,
   getRutBiologyDetails,
   getRutPhase,
   calculateSitScore,
 } from './huntEngine';
-import { getCountyById, getMichiganTimeZone, MichiganRegion } from './michiganLands';
+import {
+  DnrTimeZone,
+  MICHIGAN_COUNTIES,
+  getMichiganTimeZone,
+  MichiganRegion,
+} from './michiganLands';
 
 interface OpenMeteoHourly {
   time: string[];
@@ -170,8 +176,10 @@ function computeDailyLunar(
 export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayForecast[]> {
   const lat = Number.isFinite(stand.lat) ? stand.lat : LIVINGSTON_COORDS.lat;
   const lon = Number.isFinite(stand.lon) ? stand.lon : LIVINGSTON_COORDS.lon;
-  const county = getCountyById(stand.countyId);
+  const county = MICHIGAN_COUNTIES.find((c) => c.id === stand.countyId);
   const region: MichiganRegion = county?.region ?? 'SLP';
+  const dnrTimeZone: DnrTimeZone = county?.dnrTimeZone ?? 'A';
+  const isCentralTime = Boolean(county?.isCentralTime);
   const timeZone = getMichiganTimeZone(stand.countyId);
   const fallbackOffsetMinutes = timeZone === 'America/Chicago' ? -360 : -300;
 
@@ -221,10 +229,11 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
     const sunrise = sunTimes.sunrise ?? new Date(`${dateStr}T07:30:00${offsetStr}`);
     const sunset = sunTimes.sunset ?? new Date(`${dateStr}T17:30:00${offsetStr}`);
 
-    const morningStart = new Date(sunrise.getTime() - 30 * 60000);
-    const morningEnd = new Date(sunrise.getTime() + 180 * 60000);
-    const eveningStart = new Date(sunset.getTime() - 150 * 60000);
-    const eveningEnd = new Date(sunset.getTime() + 30 * 60000);
+    const dnrLegalHours = getDnrLegalShootingHours(dateObj, dnrTimeZone, isCentralTime);
+    const morningStart = new Date(dnrLegalHours.legalStartMs);
+    const morningEnd = new Date(dnrLegalHours.legalStartMs + 210 * 60000);
+    const eveningStart = new Date(dnrLegalHours.legalStopMs - 180 * 60000);
+    const eveningEnd = new Date(dnrLegalHours.legalStopMs);
 
     const { lunarData, overheadDate, underfootDate, moonriseDate, moonsetDate } =
       computeDailyLunar(dateStr, dateObj, lat, lon, timeZone, utcOffsetMinutes);
@@ -258,8 +267,8 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
     const morning = calculateSitScore({
       date: dateObj,
       period: 'Morning',
-      startTime: formatTime(morningStart, timeZone),
-      endTime: formatTime(morningEnd, timeZone),
+      startTime: dnrLegalHours.legalStart,
+      endTime: `${formatTime(morningEnd, timeZone)} ${dnrLegalHours.timezoneLabel}`,
       tempF: hourly.temperature_2m[amIdx],
       feelsLikeF: hourly.apparent_temperature[amIdx] ?? hourly.temperature_2m[amIdx],
       tempDelta24h: hourly.temperature_2m[amIdx] - hourly.temperature_2m[amPrevDayIdx],
@@ -287,8 +296,8 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
     const evening = calculateSitScore({
       date: dateObj,
       period: 'Evening',
-      startTime: formatTime(eveningStart, timeZone),
-      endTime: formatTime(eveningEnd, timeZone),
+      startTime: `${formatTime(eveningStart, timeZone)} ${dnrLegalHours.timezoneLabel}`,
+      endTime: dnrLegalHours.legalStop,
       tempF: hourly.temperature_2m[pmIdx],
       feelsLikeF: hourly.apparent_temperature[pmIdx] ?? hourly.temperature_2m[pmIdx],
       tempDelta24h: hourly.temperature_2m[pmIdx] - hourly.temperature_2m[pmPrevDayIdx],
@@ -349,6 +358,7 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
       rutBiology: getRutBiologyDetails(dateObj, region),
       dailySummary,
       lunar: lunarData,
+      dnrLegalHours,
       sunrise: formatTime(sunrise, timeZone),
       sunset: formatTime(sunset, timeZone),
       morning,

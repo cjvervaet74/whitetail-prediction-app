@@ -1,5 +1,6 @@
 // src/lib/huntEngine.ts
-import { formatCountyName, getCountyById, MichiganRegion } from './michiganLands';
+import * as SunCalc from 'suncalc';
+import { DnrTimeZone, formatCountyName, getCountyById, MichiganRegion } from './michiganLands';
 
 export type LandType = 'public' | 'private';
 
@@ -95,6 +96,16 @@ export interface RutBiologyDetails {
   bestTimeOfDay: string;
 }
 
+export interface DnrLegalHours {
+  zone: DnrTimeZone;
+  offsetMinutes: number;
+  legalStart: string;
+  legalStop: string;
+  timezoneLabel: 'ET' | 'CT';
+  legalStartMs: number;
+  legalStopMs: number;
+}
+
 export interface DayForecast {
   date: string; // YYYY-MM-DD
   dayOfWeek: string;
@@ -107,6 +118,7 @@ export interface DayForecast {
   rutBiology: RutBiologyDetails;
   dailySummary: DailyWeatherSummary;
   lunar: LunarData;
+  dnrLegalHours: DnrLegalHours;
   sunrise: string;
   sunset: string;
   morning: SitForecast;
@@ -134,6 +146,54 @@ export function getLunarPhaseName(phaseValue: number): string {
   if (phaseValue < 0.72) return 'Waning Gibbous';
   if (phaseValue < 0.78) return 'Last Quarter';
   return 'Waning Crescent';
+}
+
+const DNR_ZONE_OFFSETS: Record<DnrTimeZone, number> = {
+  A: 0,
+  B: 6,
+  C: 12,
+  D: 18,
+};
+
+/**
+ * Official Michigan DNR Legal Shooting Hours (Wildlife Conservation Order 2.5):
+ * Baseline Zone A meridian (42.65, -83.85) with sunrise - 30 min start and
+ * sunset + 30 min stop, shifted by +0 / +6 / +12 / +18 min for Zones A-D,
+ * and displayed in CT for Dickinson, Gogebic, Iron, and Menominee counties.
+ */
+export function getDnrLegalShootingHours(
+  date: Date,
+  dnrTimeZone: DnrTimeZone,
+  isCentralTime = false
+): DnrLegalHours {
+  const offsetMinutes = DNR_ZONE_OFFSETS[dnrTimeZone];
+  const timeZone = isCentralTime ? 'America/Chicago' : 'America/Detroit';
+  const timezoneLabel: 'ET' | 'CT' = isCentralTime ? 'CT' : 'ET';
+
+  const zoneATimes = SunCalc.getTimes(date, 42.65, -83.85);
+  const fallbackDateStr = date.toISOString().split('T')[0];
+  const baseSunrise = zoneATimes.sunrise ?? new Date(`${fallbackDateStr}T12:30:00Z`);
+  const baseSunset = zoneATimes.sunset ?? new Date(`${fallbackDateStr}T22:15:00Z`);
+
+  const legalStartDate = new Date(baseSunrise.getTime() + (-30 + offsetMinutes) * 60000);
+  const legalStopDate = new Date(baseSunset.getTime() + (30 + offsetMinutes) * 60000);
+
+  const fmt = (d: Date) =>
+    d.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone,
+    });
+
+  return {
+    zone: dnrTimeZone,
+    offsetMinutes,
+    legalStart: `${fmt(legalStartDate)} ${timezoneLabel}`,
+    legalStop: `${fmt(legalStopDate)} ${timezoneLabel}`,
+    timezoneLabel,
+    legalStartMs: legalStartDate.getTime(),
+    legalStopMs: legalStopDate.getTime(),
+  };
 }
 
 export function decodeWmoWeatherCode(code: number): {

@@ -395,3 +395,39 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-28] Official Michigan DNR Hunting Time Zones (A-D) & Legal Shooting Hours
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/michiganLands.ts
+  - Added `DnrTimeZone` (`'A' | 'B' | 'C' | 'D'`) and extended `MichiganCounty`
+    with `dnrTimeZone` and optional `isCentralTime`.
+  - Mapped all 83 Michigan counties per Michigan DNR Wildlife Conservation
+    Order 2.5: Zone A (23 counties, +0m), Zone B (27 counties, +6m), Zone C
+    (26 counties, +12m), and Zone D (7 counties, +18m), with `isCentralTime:
+    true` on Dickinson, Gogebic, Iron, and Menominee counties.
+- src/lib/huntEngine.ts
+  - Added `DnrLegalHours` interface (`zone`, `offsetMinutes`, `legalStart`,
+    `legalStop`, `timezoneLabel`, `legalStartMs`, `legalStopMs`) and attached
+    `dnrLegalHours` to `DayForecast`.
+  - Implemented `getDnrLegalShootingHours(date, dnrTimeZone, isCentralTime)`
+    computing Zone A baseline sunrise/sunset (`42.65, -83.85`), applying
+    `sunrise - 30m` / `sunset + 30m` + official DNR zone offset (`0/6/12/18m`),
+    and formatting in `America/Chicago` (`CT`) or `America/Detroit` (`ET`).
+- src/lib/weatherService.ts
+  - Populated `day.dnrLegalHours` on every `DayForecast` from the active
+    stand's county DNR Time Zone and Central Time flag.
+  - Aligned Morning Sit `startTime` to `legalStart` and Evening Sit `endTime`
+    to `legalStop` (and matched lunar sit overlap windows to legal times).
+- src/app/page.tsx
+  - Added high-contrast `DnrLegalHoursBanner` on every daily forecast card
+    displaying `DNR Zone A/B/C/D (+offset)` and `Legal Hours: start – stop
+    ET/CT`.
+  - Added active county `DNR Zone A/B/C/D` badge to the top header subtitle
+    and stand info strip.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

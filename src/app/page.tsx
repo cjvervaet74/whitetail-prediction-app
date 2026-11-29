@@ -28,10 +28,12 @@ import {
   Droplets,
   Umbrella,
   Moon,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   DailyWeatherSummary,
   DayForecast,
+  DnrLegalHours,
   LunarData,
   RutBiologyDetails,
   RutPhaseName,
@@ -97,6 +99,26 @@ function WeatherConditionIcon({
     case 'storm':
       return <CloudLightning className={`${className} text-yellow-300`} />;
   }
+}
+
+function DnrLegalHoursBanner({ hours }: { hours: DnrLegalHours }) {
+  const startNoTz = hours.legalStart.replace(/ (ET|CT)$/, '');
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 mb-3 px-3 py-2 rounded-lg bg-amber-950/35 border border-amber-700/60 text-xs">
+      <div className="inline-flex items-center gap-2">
+        <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+        <span className="font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/50">
+          DNR Zone {hours.zone} (+{hours.offsetMinutes}m)
+        </span>
+      </div>
+      <div className="inline-flex items-center gap-1.5 text-amber-100 font-semibold">
+        <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span>
+          Legal Hours: {startNoTz} – {hours.legalStop}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function DailyWeatherStrip({ summary }: { summary: DailyWeatherSummary }) {
@@ -485,13 +507,20 @@ export default function MichiganHuntDashboard() {
             <div className="flex items-start gap-2 text-emerald-400 text-xs sm:text-sm font-semibold uppercase tracking-wider mb-1.5 leading-snug">
               <Trees className="w-4 h-4 shrink-0 mt-0.5" />
               <span className="break-words">
-                {activeCountyName}, Michigan ({activeRegion}) • {activeStand.locationLabel} • 10-Day Whitetail Forecast
+                {activeCountyName}, Michigan ({activeRegion} • DNR Zone {activeLocation.county.dnrTimeZone}) •{' '}
+                {activeStand.locationLabel} • 10-Day Whitetail Forecast
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
               Whitetail Movement &amp; Stand Predictor
             </h1>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 mt-2.5 text-xs text-stone-400">
+              <span className="inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded bg-amber-950/60 text-amber-200 border border-amber-700/60">
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                DNR Zone {activeLocation.county.dnrTimeZone}
+                {activeLocation.county.isCentralTime ? ' (CT)' : ' (ET)'}
+              </span>
+              <span className="text-stone-700 hidden sm:inline">•</span>
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 {activeLocation.area ? activeLocation.area.category : 'Custom Private Location'} (
@@ -677,6 +706,7 @@ export default function MichiganHuntDashboard() {
                   </div>
                 </div>
 
+                <DnrLegalHoursBanner hours={day.dnrLegalHours} />
                 <DailyWeatherStrip summary={day.dailySummary} />
                 <DailyLunarStrip lunar={day.lunar} />
                 <RutIntelPanel biology={day.rutBiology} />
