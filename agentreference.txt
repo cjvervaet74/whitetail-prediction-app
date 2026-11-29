@@ -35,6 +35,7 @@ Domain Libs:    `suncalc` ^2.1.4 (solar/lunar calculations)
 Auth & DB:      `bcryptjs` ^3.0.3 (password hashing, built-in TS types)
                 `jose` (Edge-compatible JWT sessions)
                 `@neondatabase/serverless` (Vercel Postgres / Neon driver)
+Mapping:        `leaflet` + `@types/leaflet` (direct React 19 ref wrapper; zero API keys)
 
 
 3. IMPORTANT AGENT / FRAMEWORK NOTES
@@ -267,6 +268,21 @@ Exported Constants & Functions:
       * `GET` & `PUT /api/stands` (requires valid `wt_session` cookie)
   - Note: `public/sw.js` explicitly bypasses caching for `/api/*` paths.
 
+`src/lib/mapForecastService.ts` & Interactive Map (`/map`):
+  - `fetchViewportMapScores()` combines saved user stands + `MICHIGAN_PUBLIC_LANDS`
+    within the active Leaflet bounding box (prioritizing saved stands, capped
+    at 28 pins), batches uncached coordinates into a single Open-Meteo GET
+    request (15-min in-memory cache keyed by rounded `lat,lon`), and scores
+    both Morning & Evening sits with DNR Legal Hours and lunar transits.
+  - `src/components/HuntMapCanvas.tsx` wraps Leaflet directly via `useRef`/
+    `useEffect` (imported with `next/dynamic` `{ ssr: false }` inside
+    `src/app/map/page.tsx`) to avoid React 19 peer-dependency conflicts,
+    rendering custom `L.divIcon` color-coded score pins with Map/Satellite
+    tiles and 350ms debounced `moveend`/`zoomend` events.
+  - Note on Next.js 16 Cache Components: client-only date labels (`new Date()`)
+    in `src/app/map/page.tsx` use `useSyncExternalStore` with a static server
+    snapshot so `/map` prerenders cleanly without blocking on current time.
+
 
 7. FILE MAP
 --------------------------------------------------------------------------------
@@ -282,6 +298,7 @@ Exported Constants & Functions:
 - `src/lib/geocodingService.ts`         : Open-Meteo Michigan ZIP/town geocoding helper
 - `src/lib/huntEngine.ts`               : Whitetail scoring engine, DNR legal hours & lunar logic
 - `src/lib/weatherService.ts`           : Dynamic Open-Meteo + SunCalc forecast loader
+- `src/lib/mapForecastService.ts`       : Open-Meteo batch viewport scoring & in-memory cache
 - `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS` & stand validation/normalization
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
 - `src/lib/db.ts`                       : Neon/PostgreSQL schema init & user/stand queries
@@ -291,13 +308,16 @@ Exported Constants & Functions:
 - `src/app/api/auth/logout/route.ts`    : `POST` session cookie clearing
 - `src/app/api/auth/me/route.ts`        : `GET` active authenticated user lookup
 - `src/app/api/stands/route.ts`         : `GET` & `PUT` per-user cloud stand persistence
+- `src/components/Navbar.tsx`           : Shared top navigation bar (`/` & `/map`)
+- `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins
 - `src/components/AuthModal.tsx`        : Sign In / Create Account modal with guest stand migration
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
 - `src/components/PwaManager.tsx`       : Service worker registration & install banner
 - `src/app/manifest.ts`                 : Next.js 16 PWA web app manifest (`/manifest.webmanifest`)
-- `src/app/layout.tsx`                  : Root App Router layout, viewport & PWA metadata
+- `src/app/layout.tsx`                  : Root App Router layout, `<Navbar />`, viewport & PWA metadata
 - `src/app/globals.css`                 : Global Tailwind CSS styles
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
+- `src/app/map/page.tsx`                : Interactive statewide Michigan Hunt Map (`'use client'`)
 - `public/sw.js`                        : Offline app-shell & Open-Meteo network-first service worker
 - `public/icon-192.png`                 : PWA app icon (192x192, any + maskable)
 - `public/icon-512.png`                 : PWA app icon (512x512, any + maskable)

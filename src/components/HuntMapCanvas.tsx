@@ -1,0 +1,230 @@
+// src/components/HuntMapCanvas.tsx
+'use client';
+
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import type { SitForecast } from '@/lib/huntEngine';
+import type { MapScoredPin, MapViewportBounds } from '@/lib/mapForecastService';
+
+export interface HuntMapCanvasProps {
+  initialCenter: [number, number];
+  initialZoom?: number;
+  pins: MapScoredPin[];
+  selectedPinId: string | null;
+  tileStyle: 'map' | 'satellite';
+  recenterTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
+  onBoundsChange: (bounds: MapViewportBounds) => void;
+  onSelectPin: (pin: MapScoredPin) => void;
+}
+
+const TILE_URLS: Record<'map' | 'satellite', { url: string; attribution: string }> = {
+  map: {
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+  },
+};
+
+function getPinColor(rating: SitForecast['rating']): string {
+  switch (rating) {
+    case 'Prime':
+      return '#059669'; // emerald-600
+    case 'Good':
+      return '#65a30d'; // lime-600
+    case 'Fair':
+      return '#d97706'; // amber-600
+    case 'Poor':
+      return '#e11d48'; // rose-600
+    default:
+      return '#57534e'; // stone-600
+  }
+}
+
+function createScoreDivIcon(pin: MapScoredPin, isSelected: boolean): L.DivIcon {
+  const bgColor = getPinColor(pin.activeSit.rating);
+  const label = pin.activeSit.rating === 'Closed' ? 'Closed' : String(pin.activeSit.score);
+  const borderStyle = pin.isSavedStand
+    ? '2.5px solid #fef08a' // warm amber-200 ring for saved user stands
+    : '2px solid rgba(255,255,255,0.9)';
+  const shadowStyle = isSelected
+    ? '0 0 0 4px rgba(16, 185, 129, 0.55), 0 6px 14px rgba(0, 0, 0, 0.55)'
+    : '0 3px 10px rgba(0, 0, 0, 0.5)';
+  const scaleTransform = isSelected ? 'scale(1.18)' : 'scale(1)';
+
+  const starBadge = pin.isSavedStand
+    ? `<span style="position:absolute;top:-7px;right:-7px;width:16px;height:16px;border-radius:9999px;background:#f59e0b;color:#0c0a09;font-size:10px;line-height:16px;text-align:center;font-weight:900;border:1.5px solid #0c0a09;box-shadow:0 1px 3px rgba(0,0,0,0.45);">★</span>`
+    : '';
+
+  const html = `
+    <div style="position:relative;display:flex;flex-direction:column;align-items:center;transform:${scaleTransform};transition:transform 150ms ease;cursor:pointer;">
+      <div style="position:relative;min-width:36px;height:30px;padding:0 8px;border-radius:9999px;background:${bgColor};color:#ffffff;font-weight:800;font-size:12px;line-height:26px;text-align:center;border:${borderStyle};box-shadow:${shadowStyle};white-space:nowrap;letter-spacing:-0.01em;">
+        ${label}
+        ${starBadge}
+      </div>
+      <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid ${bgColor};margin-top:-1px;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.45));"></div>
+    </div>
+  `;
+
+  return L.divIcon({
+    html,
+    className: 'whitetail-score-pin',
+    iconSize: [44, 38],
+    iconAnchor: [22, 37],
+  });
+}
+
+function extractBounds(map: L.Map): MapViewportBounds {
+  const b = map.getBounds();
+  const c = map.getCenter();
+  return {
+    north: b.getNorth(),
+    south: b.getSouth(),
+    east: b.getEast(),
+    west: b.getWest(),
+    centerLat: c.lat,
+    centerLon: c.lng,
+  };
+}
+
+export default function HuntMapCanvas({
+  initialCenter,
+  initialZoom = 11,
+  pins,
+  selectedPinId,
+  tileStyle,
+  recenterTarget,
+  onBoundsChange,
+  onSelectPin,
+}: HuntMapCanvasProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const initialCenterRef = useRef<[number, number]>(initialCenter);
+  const initialZoomRef = useRef<number>(initialZoom);
+
+  const onBoundsChangeRef = useRef(onBoundsChange);
+  const onSelectPinRef = useRef(onSelectPin);
+
+  useEffect(() => {
+    onBoundsChangeRef.current = onBoundsChange;
+  }, [onBoundsChange]);
+
+  useEffect(() => {
+    onSelectPinRef.current = onSelectPin;
+  }, [onSelectPin]);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || mapRef.current) return;
+
+    const map = L.map(el, {
+      center: initialCenterRef.current,
+      zoom: initialZoomRef.current,
+      minZoom: 6,
+      maxZoom: 16,
+      zoomControl: true,
+    });
+
+    const initialTiles = L.tileLayer(TILE_URLS.map.url, {
+      attribution: TILE_URLS.map.attribution,
+      maxZoom: 18,
+    }).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+
+    mapRef.current = map;
+    tileLayerRef.current = initialTiles;
+    markersLayerRef.current = markersLayer;
+
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleBoundsEmit = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        if (mapRef.current) {
+          onBoundsChangeRef.current(extractBounds(mapRef.current));
+        }
+      }, 350);
+    };
+
+    map.on('moveend', scheduleBoundsEmit);
+    map.on('zoomend', scheduleBoundsEmit);
+
+    // Emit initial viewport bounds right away so pins populate immediately
+    onBoundsChangeRef.current(extractBounds(map));
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      map.off('moveend', scheduleBoundsEmit);
+      map.off('zoomend', scheduleBoundsEmit);
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      markersLayerRef.current = null;
+    };
+  }, []);
+
+  // Switch Map vs Satellite tiles cleanly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      tileLayerRef.current.remove();
+    }
+    const cfg = TILE_URLS[tileStyle];
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: 18,
+    }).addTo(map);
+  }, [tileStyle]);
+
+  // Smoothly fly to recenter target when requested
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !recenterTarget) return;
+    map.flyTo([recenterTarget.lat, recenterTarget.lon], recenterTarget.zoom, {
+      duration: 0.7,
+    });
+  }, [recenterTarget]);
+
+  // Re-render color-coded score markers whenever pins or selection change
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = markersLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+
+    for (const pin of pins) {
+      const isSelected = pin.id === selectedPinId;
+      const marker = L.marker([pin.lat, pin.lon], {
+        icon: createScoreDivIcon(pin, isSelected),
+        zIndexOffset: isSelected ? 1000 : pin.isSavedStand ? 500 : 100,
+        title: `${pin.name} (${pin.activeSit.rating === 'Closed' ? 'Closed' : `${pin.activeSit.score}/100`})`,
+      });
+
+      marker.on('click', () => {
+        map.flyTo([pin.lat, pin.lon], Math.max(map.getZoom(), 11), {
+          duration: 0.6,
+        });
+        onSelectPinRef.current(pin);
+      });
+
+      marker.addTo(layer);
+    }
+  }, [pins, selectedPinId]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="w-full h-full bg-stone-900 z-0"
+      aria-label="Interactive Michigan Whitetail Hunting Forecast Map"
+    />
+  );
+}

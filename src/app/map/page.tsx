@@ -1,0 +1,679 @@
+// src/app/map/page.tsx
+'use client';
+
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import {
+  LocateFixed,
+  Layers,
+  Sun,
+  Sunset,
+  X,
+  MapPin,
+  Thermometer,
+  Wind,
+  Gauge,
+  ShieldCheck,
+  Clock,
+  AlertTriangle,
+  Plus,
+  Check,
+  Star,
+  Loader2,
+  ArrowRight,
+} from 'lucide-react';
+import { LIVINGSTON_COORDS, SitForecast, StandProfile } from '@/lib/huntEngine';
+import {
+  MapDayOption,
+  MapScoredPin,
+  MapViewportBounds,
+  fetchViewportMapScores,
+  getMapDayOptions,
+} from '@/lib/mapForecastService';
+import { usePersistedStands } from '@/lib/standStorage';
+import type { AuthUser } from '@/components/AuthModal';
+
+const HuntMapCanvas = dynamic(() => import('@/components/HuntMapCanvas'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-stone-900 text-stone-400 text-sm">
+      <Loader2 className="w-5 h-5 animate-spin mr-2 text-emerald-400" />
+      Loading Michigan Hunt Map...
+    </div>
+  ),
+});
+
+function getBadgeStyle(rating: SitForecast['rating']): string {
+  switch (rating) {
+    case 'Prime':
+      return 'bg-emerald-600 text-white border-emerald-400';
+    case 'Good':
+      return 'bg-lime-600 text-white border-lime-400';
+    case 'Fair':
+      return 'bg-amber-600 text-white border-amber-400';
+    case 'Poor':
+      return 'bg-rose-700 text-white border-rose-500';
+    default:
+      return 'bg-stone-700 text-stone-300 border-stone-600';
+  }
+}
+
+const STATIC_DAY_OPTIONS: MapDayOption[] = Array.from({ length: 10 }, (_, offset) => ({
+  dayOffset: offset,
+  label: offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : `Day ${offset + 1}`,
+  dateStr: '',
+}));
+
+let cachedClientDayOptions: MapDayOption[] | null = null;
+
+function subscribeNoop(): () => void {
+  return () => {};
+}
+
+function getClientDayOptionsSnapshot(): MapDayOption[] {
+  if (!cachedClientDayOptions) {
+    cachedClientDayOptions = getMapDayOptions(new Date());
+  }
+  return cachedClientDayOptions;
+}
+
+function getServerDayOptionsSnapshot(): MapDayOption[] {
+  return STATIC_DAY_OPTIONS;
+}
+
+function createSavedStandId(areaId: string): string {
+  const suffix =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 6)
+      : 'pin';
+  return `map-${areaId}-${suffix}`;
+}
+
+export default function MichiganHuntMapPage() {
+  const {
+    stands: guestStands,
+    selectedStandId: guestSelectedStandId,
+    setStands: setGuestStands,
+    setSelectedStandId: setGuestSelectedStandId,
+  } = usePersistedStands();
+
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [cloudStands, setCloudStands] = useState<StandProfile[] | null>(null);
+  const [cloudActiveStandId, setCloudActiveStandId] = useState<string | null>(null);
+
+  const stands = authUser && cloudStands ? cloudStands : guestStands;
+  const selectedStandId =
+    authUser && cloudStands
+      ? cloudActiveStandId ?? cloudStands[0].id
+      : guestSelectedStandId;
+  const activeStand = stands.find((s) => s.id === selectedStandId) ?? stands[0];
+
+  const [period, setPeriod] = useState<'Morning' | 'Evening'>('Morning');
+  const [dayOffset, setDayOffset] = useState<number>(0);
+  const [tileStyle, setTileStyle] = useState<'map' | 'satellite'>('map');
+  const [bounds, setBounds] = useState<MapViewportBounds | null>(null);
+  const [pins, setPins] = useState<MapScoredPin[]>([]);
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [loadingPins, setLoadingPins] = useState<boolean>(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [recenterTarget, setRecenterTarget] = useState<{
+    lat: number;
+    lon: number;
+    zoom: number;
+    nonce: number;
+  } | null>(null);
+  const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
+
+  const hasAutoSelectedInitialRef = useRef<boolean>(false);
+  const fetchCounterRef = useRef<number>(0);
+
+  const dayOptions = useSyncExternalStore(
+    subscribeNoop,
+    getClientDayOptionsSnapshot,
+    getServerDayOptionsSnapshot
+  );
+
+  // Restore authenticated user & cloud stands if logged in
+  useEffect(() => {
+    let isMounted = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : { user: null }))
+      .then(async (data: { user?: AuthUser | null }) => {
+        if (!isMounted || !data.user) return;
+        setAuthUser(data.user);
+        const standsRes = await fetch('/api/stands', { cache: 'no-store' });
+        if (!isMounted || !standsRes.ok) return;
+        const standsData = (await standsRes.json()) as {
+          stands?: StandProfile[];
+          activeStandId?: string;
+        };
+        if (isMounted && Array.isArray(standsData.stands) && standsData.stands.length > 0) {
+          setCloudStands(standsData.stands);
+          const nextActiveId = standsData.activeStandId ?? standsData.stands[0].id;
+          setCloudActiveStandId(nextActiveId);
+          const cloudActive =
+            standsData.stands.find((s) => s.id === nextActiveId) ?? standsData.stands[0];
+          setRecenterTarget({
+            lat: cloudActive.lat,
+            lon: cloudActive.lon,
+            zoom: 11,
+            nonce: 1,
+          });
+        }
+      })
+      .catch(() => {
+        // Stay cleanly in guest mode
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Batch score viewport pins whenever bounds, stands, dayOffset, or period change
+  useEffect(() => {
+    if (!bounds) return;
+    const reqId = ++fetchCounterRef.current;
+
+    let isCancelled = false;
+    fetchViewportMapScores({
+      bounds,
+      savedStands: stands,
+      dayOffset,
+      period,
+      maxPins: 28,
+    })
+      .then((scored) => {
+        if (isCancelled || reqId !== fetchCounterRef.current) return;
+        setPins(scored);
+        setMapError(null);
+        setLoadingPins(false);
+
+        if (!hasAutoSelectedInitialRef.current && scored.length > 0) {
+          hasAutoSelectedInitialRef.current = true;
+          const activePin =
+            scored.find((p) => p.id === `stand:${activeStand?.id}`) ?? scored[0];
+          setSelectedPinId(activePin.id);
+        }
+      })
+      .catch((err: unknown) => {
+        if (isCancelled || reqId !== fetchCounterRef.current) return;
+        setMapError(err instanceof Error ? err.message : 'Unable to load map forecast scores');
+        setLoadingPins(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [bounds, stands, dayOffset, period, activeStand?.id]);
+
+  const handleBoundsChange = useCallback((nextBounds: MapViewportBounds) => {
+    setLoadingPins(true);
+    setBounds(nextBounds);
+  }, []);
+
+  const handleSelectPin = useCallback((pin: MapScoredPin) => {
+    setSelectedPinId(pin.id);
+    setSavedNoticeId(null);
+  }, []);
+
+  const handleRecenter = () => {
+    const lat = activeStand?.lat ?? LIVINGSTON_COORDS.lat;
+    const lon = activeStand?.lon ?? LIVINGSTON_COORDS.lon;
+    setRecenterTarget((prev) => ({
+      lat,
+      lon,
+      zoom: 11,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    const activePin = pins.find((p) => p.id === `stand:${activeStand?.id}`);
+    if (activePin) {
+      setSelectedPinId(activePin.id);
+    }
+  };
+
+  const handleSavePublicPinAsStand = async (pin: MapScoredPin) => {
+    const newStand: StandProfile = {
+      id: createSavedStandId(pin.areaId),
+      name: pin.name,
+      countyId: pin.countyId,
+      areaId: pin.areaId,
+      locationLabel: pin.name,
+      lat: pin.lat,
+      lon: pin.lon,
+      landType: 'public',
+      safeWindDirections: [270, 315],
+      badWindDirections: [90, 135],
+    };
+
+    const nextStands = [...stands, newStand];
+    if (authUser) {
+      setCloudStands(nextStands);
+      setCloudActiveStandId(newStand.id);
+      try {
+        await fetch('/api/stands', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stands: nextStands, activeStandId: newStand.id }),
+        });
+      } catch {
+        // Optimistic state already updated
+      }
+    } else {
+      setGuestStands(nextStands);
+      setGuestSelectedStandId(newStand.id);
+    }
+
+    setSavedNoticeId(pin.id);
+    setSelectedPinId(`stand:${newStand.id}`);
+  };
+
+  const handleActivateSavedStand = async (standId: string) => {
+    if (authUser && cloudStands) {
+      setCloudActiveStandId(standId);
+      try {
+        await fetch('/api/stands', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stands: cloudStands, activeStandId: standId }),
+        });
+      } catch {
+        // Ignore network failure on quick switch
+      }
+    } else {
+      setGuestSelectedStandId(standId);
+    }
+  };
+
+  const selectedPin = pins.find((p) => p.id === selectedPinId) ?? null;
+  const initialCenter: [number, number] = [
+    activeStand?.lat ?? LIVINGSTON_COORDS.lat,
+    activeStand?.lon ?? LIVINGSTON_COORDS.lon,
+  ];
+
+  const selectedActiveSit = selectedPin
+    ? period === 'Morning'
+      ? selectedPin.morning
+      : selectedPin.evening
+    : null;
+
+  const isAlreadySavedArea =
+    selectedPin &&
+    !selectedPin.isSavedStand &&
+    stands.some((s) => s.areaId === selectedPin.areaId && s.countyId === selectedPin.countyId);
+
+  return (
+    <main className="flex-1 overflow-x-hidden bg-stone-950 text-stone-100 px-3.5 py-4 sm:p-6 pb-24">
+      <div className="max-w-5xl mx-auto w-full flex flex-col gap-3.5">
+        {/* Map Controls Bar */}
+        <section className="rounded-xl border border-stone-800 bg-stone-900/75 p-3 sm:p-4 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {/* Sit Window Switcher (Morning / Evening + 10-Day Select) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-950 border border-stone-800 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadingPins(true);
+                    setPeriod('Morning');
+                  }}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                    period === 'Morning'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                  Morning Sit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadingPins(true);
+                    setPeriod('Evening');
+                  }}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                    period === 'Evening'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Sunset className="w-3.5 h-3.5" />
+                  Evening Sit
+                </button>
+              </div>
+
+              <select
+                aria-label="Select forecast day for map"
+                value={dayOffset}
+                onChange={(e) => {
+                  setLoadingPins(true);
+                  setDayOffset(Number(e.target.value));
+                }}
+                className="min-h-[44px] flex-1 sm:max-w-[230px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+              >
+                {dayOptions.map((opt) => (
+                  <option key={opt.dayOffset} value={opt.dayOffset}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Recenter & Tile Layer Actions */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleRecenter}
+                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors"
+              >
+                <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Recenter Stand</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setTileStyle((prev) => (prev === 'map' ? 'satellite' : 'map'))
+                }
+                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors"
+              >
+                <Layers className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>{tileStyle === 'map' ? 'Satellite View' : 'Topo / Map View'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Legend & Viewport Status */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-stone-800/80 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/20 text-emerald-300 border border-emerald-500/50 font-semibold">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                Prime (78+)
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-600/20 text-lime-300 border border-lime-500/50 font-semibold">
+                <span className="w-2 h-2 rounded-full bg-lime-500" />
+                Good (60+)
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-600/20 text-amber-300 border border-amber-500/50 font-semibold">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                Fair (40+)
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/20 text-rose-300 border border-rose-500/50 font-semibold">
+                <span className="w-2 h-2 rounded-full bg-rose-500" />
+                Poor (&lt;40)
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/50 font-semibold">
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                My Stand
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-stone-400">
+              {loadingPins ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                  <span>Scoring visible Michigan lands...</span>
+                </>
+              ) : (
+                <span>
+                  {pins.length} {pins.length === 1 ? 'location' : 'locations'} in view • Pan or zoom out to explore MI
+                </span>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {mapError && (
+          <div className="rounded-lg border border-rose-500/70 bg-rose-950/50 px-3.5 py-2.5 text-xs text-rose-200">
+            {mapError}
+          </div>
+        )}
+
+        {/* Map Canvas + Floating Desktop / Bottom-Sheet Mobile Location Detail Drawer */}
+        <div className="relative w-full h-[64dvh] sm:h-[70dvh] min-h-[430px] max-h-[760px] rounded-xl border border-stone-800 overflow-hidden bg-stone-900 shadow-2xl">
+          <HuntMapCanvas
+            initialCenter={initialCenter}
+            initialZoom={11}
+            pins={pins}
+            selectedPinId={selectedPinId}
+            tileStyle={tileStyle}
+            recenterTarget={recenterTarget}
+            onBoundsChange={handleBoundsChange}
+            onSelectPin={handleSelectPin}
+          />
+
+          {/* Selected Location Detail Drawer / Card */}
+          {selectedPin && selectedActiveSit && (
+            <aside
+              aria-label="Selected Hunting Location Details"
+              className="fixed bottom-0 inset-x-0 z-[1000] md:absolute md:bottom-4 md:right-4 md:left-auto md:w-[410px] max-h-[72dvh] md:max-h-[calc(100%-2rem)] bg-stone-950/95 backdrop-blur-md border-t md:border border-stone-700 rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              {/* Drawer Header */}
+              <div className="flex items-start justify-between gap-2.5 px-4 py-3 border-b border-stone-800 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {selectedPin.isSavedStand && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/50">
+                        <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                        My Stand
+                      </span>
+                    )}
+                    <h2 className="text-base font-bold text-white leading-tight break-words">
+                      {selectedPin.name}
+                    </h2>
+                  </div>
+                  <p className="text-xs text-emerald-300 font-medium mt-1 leading-snug">
+                    {selectedPin.categoryLabel} • {selectedPin.countyName} • DNR Zone{' '}
+                    {selectedPin.dnrTimeZone}
+                  </p>
+                  <p className="text-[11px] font-mono text-stone-400 mt-0.5 flex items-center gap-1">
+                    <MapPin className="w-3 h-3 text-emerald-500 shrink-0" />
+                    {selectedPin.lat.toFixed(4)}° N, {Math.abs(selectedPin.lon).toFixed(4)}° W
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedPinId(null)}
+                  aria-label="Close location details"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Drawer Scrollable Content */}
+              <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 text-xs">
+                {/* Morning & Evening Sit Score Tiles */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPeriod('Morning')}
+                    className={`text-left rounded-lg border p-2.5 transition-colors ${
+                      period === 'Morning'
+                        ? 'border-emerald-500/80 bg-stone-900'
+                        : 'border-stone-800 bg-stone-900/50 hover:border-stone-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-[11px] font-semibold uppercase text-stone-400">
+                        Morning Sit
+                      </span>
+                      <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    </div>
+                    <div
+                      className={`inline-block px-2 py-0.5 rounded-full border text-xs font-bold ${getBadgeStyle(
+                        selectedPin.morning.rating
+                      )}`}
+                    >
+                      {selectedPin.morning.rating === 'Closed'
+                        ? 'Closed'
+                        : `${selectedPin.morning.score}/100 • ${selectedPin.morning.rating}`}
+                    </div>
+                    <p className="text-[10px] text-stone-500 mt-1">
+                      {selectedPin.morning.startTime} – {selectedPin.morning.endTime}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPeriod('Evening')}
+                    className={`text-left rounded-lg border p-2.5 transition-colors ${
+                      period === 'Evening'
+                        ? 'border-emerald-500/80 bg-stone-900'
+                        : 'border-stone-800 bg-stone-900/50 hover:border-stone-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-[11px] font-semibold uppercase text-stone-400">
+                        Evening Sit
+                      </span>
+                      <Sunset className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                    </div>
+                    <div
+                      className={`inline-block px-2 py-0.5 rounded-full border text-xs font-bold ${getBadgeStyle(
+                        selectedPin.evening.rating
+                      )}`}
+                    >
+                      {selectedPin.evening.rating === 'Closed'
+                        ? 'Closed'
+                        : `${selectedPin.evening.score}/100 • ${selectedPin.evening.rating}`}
+                    </div>
+                    <p className="text-[10px] text-stone-500 mt-1">
+                      {selectedPin.evening.startTime} – {selectedPin.evening.endTime}
+                    </p>
+                  </button>
+                </div>
+
+                {/* DNR Legal Shooting Hours */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg bg-amber-950/35 border border-amber-700/50 text-amber-100">
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    DNR Zone {selectedPin.dnrLegalHours.zone} (+
+                    {selectedPin.dnrLegalHours.offsetMinutes}m)
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    {selectedPin.dnrLegalHours.legalStart.replace(/ (ET|CT)$/, '')} –{' '}
+                    {selectedPin.dnrLegalHours.legalStop}
+                  </span>
+                </div>
+
+                {/* Key Weather & Wind Summary */}
+                <div className="grid grid-cols-3 gap-2 rounded-lg bg-stone-900/90 border border-stone-800 p-2.5 text-stone-200">
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <Thermometer className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="font-semibold leading-tight">{selectedActiveSit.tempF}°F</p>
+                      <p className="text-[10px] text-stone-400">
+                        Feels {selectedActiveSit.feelsLikeF}°F
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <Wind className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="font-semibold leading-tight">
+                        {selectedActiveSit.windCardinal} {selectedActiveSit.windSpeedMph} mph
+                      </p>
+                      <p className="text-[10px] text-stone-400">
+                        Gusts {selectedActiveSit.windGustsMph} mph
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <Gauge className="w-3.5 h-3.5 text-purple-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="font-semibold leading-tight">
+                        {selectedActiveSit.pressureInHg}&quot;
+                      </p>
+                      <p className="text-[10px] text-stone-400">
+                        {selectedActiveSit.pressureTrend}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Top Prediction Reasons */}
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-1.5">
+                    {period} Sit Key Factors
+                  </p>
+                  <ul className="space-y-1">
+                    {selectedActiveSit.reasons.map((reason, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5 text-stone-300 leading-snug">
+                        {reason.startsWith('WARNING') ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <span className="text-emerald-500 mt-0.5">•</span>
+                        )}
+                        <span
+                          className={
+                            reason.startsWith('WARNING') ? 'text-rose-300 font-medium' : ''
+                          }
+                        >
+                          {reason}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Quick Action Button */}
+                <div className="pt-2 border-t border-stone-800 flex flex-col sm:flex-row gap-2">
+                  {selectedPin.isSavedStand && selectedPin.stand ? (
+                    <Link
+                      href="/"
+                      onClick={() => {
+                        if (selectedPin.stand) {
+                          void handleActivateSavedStand(selectedPin.stand.id);
+                        }
+                      }}
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 transition-colors"
+                    >
+                      <span>Open 10-Day Forecast for Stand</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleSavePublicPinAsStand(selectedPin)}
+                        disabled={savedNoticeId === selectedPin.id}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 transition-colors"
+                      >
+                        {savedNoticeId === selectedPin.id ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>Saved to My Stands</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-4 h-4" />
+                            <span>
+                              {isAlreadySavedArea
+                                ? '+ Save Another Stand Here'
+                                : '+ Save as My Stand'}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

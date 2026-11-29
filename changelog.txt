@@ -493,3 +493,53 @@ Verification:
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack,
   including all `/api/auth/*` and `/api/stands` routes).
+
+[2026-11-29] Interactive Michigan Hunt Map (/map), Batch Scoring & Top Navigation
+--------------------------------------------------------------------------------
+
+Dependencies Installed:
+- `leaflet` and `@types/leaflet` (zero-API-key interactive map engine wrapped
+  in a custom React 19 / Next.js 16 client hook without peer-dependency issues).
+
+Added Files:
+- src/components/Navbar.tsx
+  - Added sticky, mobile-friendly shared top navigation bar constrained to
+    `max-w-5xl mx-auto` with active route highlighting (`usePathname`) between
+    **10-Day Forecast** (`/`) and **Hunt Map** (`/map`) with 44px+ tap targets.
+- src/lib/mapForecastService.ts
+  - Built multi-location viewport batch scoring service
+    (`fetchViewportMapScores()`, `getMapDayOptions()`).
+  - Filters saved user stands + `MICHIGAN_PUBLIC_LANDS` to the active map
+    bounding box (prioritizing saved stands, capped at 28 closest pins).
+  - Uses Open-Meteo's comma-separated batch `latitude`/`longitude` endpoint in
+    a single GET request with a 15-minute in-memory `Map` cache keyed by
+    rounded `lat,lon`.
+  - Scores both Morning and Evening sits via `calculateSitScore()`,
+    `getDnrLegalShootingHours()`, and `SunCalc` lunar transits.
+- src/components/HuntMapCanvas.tsx
+  - Built custom Leaflet map wrapper (`'use client'`, `leaflet/dist/leaflet.css`)
+    supporting Carto Voyager Map and Esri World Imagery Satellite layers,
+    debounced 350ms `moveend`/`zoomend` viewport updates, smooth `map.flyTo()`
+    recentering, and custom color-coded `L.divIcon` score pins (`Prime`,
+    `Good`, `Fair`, `Poor`, `Closed`) with distinct amber/star rings for saved
+    user stands.
+- src/app/map/page.tsx
+  - Built interactive `/map` page dynamically importing `HuntMapCanvas` with
+    `ssr: false`, centered initially on the user's active stand (cloud or
+    `localStorage`) at zoom 11.
+  - Includes Morning/Evening Sit switcher, 10-day forecast date selector,
+    Recenter Stand button, Map/Satellite toggle, compact score legend, and a
+    responsive Location Detail drawer (bottom sheet on mobile, floating panel
+    on desktop) showing County/Category/DNR Zone, GPS coordinates, Morning &
+    Evening scores, Weather & DNR Legal Hours, top prediction reasons, and a
+    one-tap `"+ Save as My Stand"` button.
+
+Modified Files:
+- src/app/layout.tsx
+  - Mounted shared `<Navbar />` above page content across `/` and `/map`.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack,
+  including `/map`).
