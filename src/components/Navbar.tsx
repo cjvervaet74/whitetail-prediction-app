@@ -1,16 +1,53 @@
 // src/components/Navbar.tsx
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, Calendar, Map as MapIcon, Trees } from 'lucide-react';
+import { BookOpen, Calendar, Map as MapIcon, Shield, Trees } from 'lucide-react';
 
 export function Navbar() {
   const pathname = usePathname();
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const refreshAdminStatus = async () => {
+      try {
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (!res.ok) {
+          if (active) setIsAdmin(false);
+          return;
+        }
+        const data = (await res.json()) as {
+          user?: { id: number; username: string; isAdmin?: boolean } | null;
+        };
+        if (active) {
+          setIsAdmin(Boolean(data.user?.isAdmin));
+        }
+      } catch {
+        if (active) setIsAdmin(false);
+      }
+    };
+
+    void refreshAdminStatus();
+
+    const handleAuthChanged = () => {
+      void refreshAdminStatus();
+    };
+
+    window.addEventListener('wt-auth-changed', handleAuthChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('wt-auth-changed', handleAuthChanged);
+    };
+  }, [pathname]);
+
   const isMap = pathname === '/map';
   const isGuide = pathname === '/guide';
-  const isForecast = !isMap && !isGuide;
+  const isAdminPage = pathname === '/admin';
+  const isForecast = !isMap && !isGuide && !isAdminPage;
 
   const linkClass = (active: boolean) =>
     `min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
@@ -37,7 +74,11 @@ export function Navbar() {
           </span>
         </Link>
 
-        <div className="grid grid-cols-3 sm:flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+        <div
+          className={`grid ${
+            isAdmin ? 'grid-cols-2' : 'grid-cols-3'
+          } sm:flex items-center gap-1.5 w-full sm:w-auto shrink-0`}
+        >
           <Link href="/" className={linkClass(isForecast)}>
             <Calendar className="w-4 h-4 shrink-0" />
             <span className="sm:hidden">Forecast</span>
@@ -54,6 +95,20 @@ export function Navbar() {
             <span className="sm:hidden">Guide</span>
             <span className="hidden sm:inline">How It Works</span>
           </Link>
+
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                isAdminPage
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'bg-amber-950/50 text-amber-200 border border-amber-600/50 hover:bg-amber-900/60 hover:text-white'
+              }`}
+            >
+              <Shield className="w-4 h-4 shrink-0" />
+              <span>Admin</span>
+            </Link>
+          )}
         </div>
       </div>
     </nav>

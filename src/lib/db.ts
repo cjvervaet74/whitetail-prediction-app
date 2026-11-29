@@ -6,7 +6,23 @@ export interface DbUser {
   id: number;
   username: string;
   password_hash: string;
+  is_admin: boolean;
+  is_blocked: boolean;
+  must_reset_password: boolean;
   created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AdminUserSummary {
+  id: number;
+  username: string;
+  isAdmin: boolean;
+  isBlocked: boolean;
+  mustResetPassword: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+  standCount: number;
+  activeStandId: string | null;
 }
 
 export interface UserStandsRecord {
@@ -41,6 +57,19 @@ function getSqlClient(): NeonQueryFunction<false, false> {
   return cachedSql;
 }
 
+function mapDbUserRow(row: Record<string, unknown>): DbUser {
+  return {
+    id: Number(row.id),
+    username: String(row.username),
+    password_hash: String(row.password_hash ?? ''),
+    is_admin: Boolean(row.is_admin),
+    is_blocked: Boolean(row.is_blocked),
+    must_reset_password: Boolean(row.must_reset_password),
+    created_at: String(row.created_at),
+    last_login_at: row.last_login_at ? String(row.last_login_at) : null,
+  };
+}
+
 async function ensureSchema(): Promise<NeonQueryFunction<false, false>> {
   const sql = getSqlClient();
   if (!schemaInitPromise) {
@@ -50,9 +79,28 @@ async function ensureSchema(): Promise<NeonQueryFunction<false, false>> {
           id SERIAL PRIMARY KEY,
           username VARCHAR(32) UNIQUE NOT NULL,
           password_hash TEXT NOT NULL,
-          created_at TIMESTAMPTZ DEFAULT NOW()
+          is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+          is_blocked BOOLEAN NOT NULL DEFAULT FALSE,
+          must_reset_password BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          last_login_at TIMESTAMPTZ
         )
       `;
+
+      // Idempotent migrations for pre-existing deployments
+      await sql`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE
+      `;
+      await sql`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN NOT NULL DEFAULT FALSE
+      `;
+      await sql`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT FALSE
+      `;
+      await sql`
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ
+      `;
+
       await sql`
         CREATE TABLE IF NOT EXISTS user_stands (
           user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -60,6 +108,13 @@ async function ensureSchema(): Promise<NeonQueryFunction<false, false>> {
           active_stand_id VARCHAR(64),
           updated_at TIMESTAMPTZ DEFAULT NOW()
         )
+      `;
+
+      // Seed the built-in admin account automatically if it does not exist yet
+      await sql`
+        INSERT INTO users (username, password_hash, is_admin, is_blocked, must_reset_password)
+        VALUES ('admin', '', TRUE, FALSE, TRUE)
+        ON CONFLICT (username) DO NOTHING
       `;
     })().catch((err) => {
       schemaInitPromise = null;
@@ -73,35 +128,166 @@ async function ensureSchema(): Promise<NeonQueryFunction<false, false>> {
 export async function createUser(
   username: string,
   passwordHash: string
-): Promise<{ id: number; username: string }> {
+): Promise<{ id: number; username: string; isAdmin: boolean }> {
   const sql = await ensureSchema();
   const normalized = username.trim().toLowerCase();
   const rows = await sql`
-    INSERT INTO users (username, password_hash)
-    VALUES (${normalized}, ${passwordHash})
-    RETURNING id, username
+    INSERT INTO users (username, password_hash, is_admin, is_blocked, must_reset_password, last_login_at)
+    VALUES (${normalized}, ${passwordHash}, FALSE, FALSE, FALSE, NOW())
+    RETURNING id, username, is_admin
   `;
-  const row = rows[0] as { id: number; username: string };
-  return { id: Number(row.id), username: row.username };
+  const row = rows[0] as { id: number; username: string; is_admin: boolean };
+  return {
+    id: Number(row.id),
+    username: row.username,
+    isAdmin: Boolean(row.is_admin),
+  };
 }
 
 export async function findUserByUsername(username: string): Promise<DbUser | null> {
   const sql = await ensureSchema();
   const normalized = username.trim().toLowerCase();
   const rows = await sql`
-    SELECT id, username, password_hash, created_at
+    SELECT id, username, password_hash, is_admin, is_blocked, must_reset_password, created_at, last_login_at
     FROM users
     WHERE username = ${normalized}
     LIMIT 1
   `;
   if (rows.length === 0) return null;
-  const row = rows[0] as DbUser;
-  return {
-    id: Number(row.id),
-    username: row.username,
-    password_hash: row.password_hash,
-    created_at: String(row.created_at),
-  };
+  return mapDbUserRow(rows[0] as Record<string, unknown>);
+}
+
+export async function findUserById(userId: number): Promise<DbUser | null> {
+  const sql = await ensureSchema();
+  const rows = await sql`
+    SELECT id, username, password_hash, is_admin, is_blocked, must_reset_password, created_at, last_login_at
+    FROM users
+    WHERE id = ${userId}
+    LIMIT 1
+  `;
+  if (rows.length === 0) return null;
+  return mapDbUserRow(rows[0] as Record<string, unknown>);
+}
+
+export async function updateLastLogin(userId: number): Promise<void> {
+  const sql = await ensureSchema();
+  await sql`
+    UPDATE users
+    SET last_login_at = NOW()
+    WHERE id = ${userId}
+  `;
+}
+
+export async function completeUserPasswordReset(
+  userId: number,
+  newPasswordHash: string
+): Promise<void> {
+  const sql = await ensureSchema();
+  await sql`
+    UPDATE users
+    SET
+      password_hash = ${newPasswordHash},
+      must_reset_password = FALSE,
+      last_login_at = NOW()
+    WHERE id = ${userId}
+  `;
+}
+
+export async function updateUserPasswordHash(
+  userId: number,
+  newPasswordHash: string
+): Promise<void> {
+  const sql = await ensureSchema();
+  await sql`
+    UPDATE users
+    SET
+      password_hash = ${newPasswordHash},
+      must_reset_password = FALSE
+    WHERE id = ${userId}
+  `;
+}
+
+export async function getAllUsersForAdmin(): Promise<AdminUserSummary[]> {
+  const sql = await ensureSchema();
+  const rows = await sql`
+    SELECT
+      u.id,
+      u.username,
+      u.is_admin,
+      u.is_blocked,
+      u.must_reset_password,
+      u.created_at,
+      u.last_login_at,
+      CASE
+        WHEN us.stands_json IS NOT NULL AND jsonb_typeof(us.stands_json) = 'array'
+        THEN jsonb_array_length(us.stands_json)
+        ELSE 0
+      END AS stand_count,
+      us.active_stand_id
+    FROM users u
+    LEFT JOIN user_stands us ON us.user_id = u.id
+    ORDER BY u.id ASC
+  `;
+
+  return rows.map((raw) => {
+    const row = raw as Record<string, unknown>;
+    return {
+      id: Number(row.id),
+      username: String(row.username),
+      isAdmin: Boolean(row.is_admin),
+      isBlocked: Boolean(row.is_blocked),
+      mustResetPassword: Boolean(row.must_reset_password),
+      createdAt: String(row.created_at),
+      lastLoginAt: row.last_login_at ? String(row.last_login_at) : null,
+      standCount: Number(row.stand_count ?? 0),
+      activeStandId: row.active_stand_id ? String(row.active_stand_id) : null,
+    };
+  });
+}
+
+export async function setUserBlocked(
+  targetUserId: number,
+  isBlocked: boolean
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const sql = await ensureSchema();
+  const target = await findUserById(targetUserId);
+  if (!target) {
+    return { ok: false, status: 404, error: 'User not found.' };
+  }
+  if (target.is_admin || target.username.toLowerCase() === 'admin') {
+    return { ok: false, status: 400, error: 'Cannot block the administrator account.' };
+  }
+
+  await sql`
+    UPDATE users
+    SET is_blocked = ${isBlocked}
+    WHERE id = ${targetUserId} AND is_admin = FALSE
+  `;
+  return { ok: true };
+}
+
+export async function triggerUserPasswordReset(
+  targetUserId: number
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const sql = await ensureSchema();
+  const target = await findUserById(targetUserId);
+  if (!target) {
+    return { ok: false, status: 404, error: 'User not found.' };
+  }
+  if (target.is_admin || target.username.toLowerCase() === 'admin') {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Use the Admin Password Reset card to update the administrator password.',
+    };
+  }
+
+  await sql`
+    UPDATE users
+    SET must_reset_password = TRUE, password_hash = ''
+    WHERE id = ${targetUserId} AND is_admin = FALSE
+  `;
+  return { ok: true };
 }
 
 export async function getUserStands(userId: number): Promise<UserStandsRecord | null> {

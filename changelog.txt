@@ -753,3 +753,73 @@ Verification:
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack;
   `/guide` prerendered cleanly as a static route).
+
+
+[2026-11-29] Admin Account (`admin`), First-Login Password Setup & Protected Admin Console (`/admin`)
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/app/api/admin/users/route.ts
+  - Added `GET /api/admin/users` protected by `requireAdminUser()` returning
+    `{ users: AdminUserSummary[] }` (id, username, status flags, timestamps,
+    and saved stand count — strictly omitting `password_hash`).
+- src/app/api/admin/users/[id]/route.ts
+  - Added `PATCH /api/admin/users/[id]` protected by `requireAdminUser()`
+    supporting `{ action: 'reset-password' | 'block' | 'unblock' }` with
+    guards preventing blocking or resetting the `admin` account through user
+    management actions.
+- src/app/api/admin/change-password/route.ts
+  - Added `POST /api/admin/change-password` protected by `requireAdminUser()`
+    allowing the signed-in administrator to verify `currentPassword` and rotate
+    their password with `bcryptjs`.
+- src/app/admin/page.tsx
+  - Created protected **Admin Management Console** (`/admin`) that verifies
+    `/api/auth/me` on mount and immediately redirects non-admin/guest visitors
+    to `/`.
+  - Displays 5 system summary KPI cards (Total Users, Active Users, Blocked
+    Users, Pending Password Resets, Total Saved Stands), responsive desktop
+    table & mobile user cards with confirmation modals for **Reset Password**
+    and **Block User / Unblock User**, and an **Admin Password Reset** card.
+
+Modified Files:
+- src/lib/db.ts
+  - Added idempotent schema migrations on `users` (`is_admin`, `is_blocked`,
+    `must_reset_password`, `last_login_at`) and automatic race-safe seeding of
+    the built-in `'admin'` account (`password_hash = ''`, `is_admin = TRUE`,
+    `must_reset_password = TRUE`).
+  - Added `AdminUserSummary`, `findUserById()`, `getAllUsersForAdmin()`,
+    `setUserBlocked()`, `triggerUserPasswordReset()`,
+    `completeUserPasswordReset()`, `updateUserPasswordHash()`, and
+    `updateLastLogin()`.
+- src/lib/auth.ts
+  - Extended `SessionUser` JWT payload with `isAdmin: boolean` and exported
+    `requireAdminUser()` to verify both the `wt_session` cookie and current
+    PostgreSQL `is_admin` / `is_blocked` status.
+- src/app/api/auth/register/route.ts
+  - Blocked public registration of reserved username `'admin'` (HTTP 403) and
+    included `isAdmin` in the session cookie and response payload.
+- src/app/api/auth/login/route.ts
+  - Enforced `is_blocked` (HTTP 403 suspended message), implemented the
+    `PASSWORD_RESET_REQUIRED` handshake for both first-time `admin` password
+    setup and admin-triggered user password resets, and recorded `last_login_at`.
+- src/app/api/auth/me/route.ts & src/app/api/stands/route.ts
+  - Re-verified active sessions against PostgreSQL, automatically clearing the
+    session cookie if an account was blocked, and returned `isAdmin` on
+    `/api/auth/me`.
+- src/components/AuthModal.tsx & src/app/page.tsx
+  - Added seamless **"Set New Password"** transition in `AuthModal` when
+    `/api/auth/login` returns `PASSWORD_RESET_REQUIRED` (handling both
+    first-time admin setup and admin-reset user accounts), and broadcast
+    `wt-auth-changed` on sign-in/sign-out.
+- src/components/Navbar.tsx
+  - Added conditional **Admin** navigation pill (`/admin` with `Shield` icon)
+    visible exclusively to authenticated administrators and synced live via
+    `wt-auth-changed`.
+- agentreference.txt
+  - Updated database schema documentation, auth/admin API routes, and File Map.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors and zero warnings (Next.js
+  16.4.6 Turbopack; `/admin` and all `/api/admin/*` routes built cleanly).

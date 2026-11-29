@@ -266,19 +266,34 @@ Exported Constants & Functions:
     `findNearbyPublicLand`, `getPublicLandById`, `getPublicLandsForCounty`,
     `getMichiganTimeZone`, `resolveStandLocation`.
 
-`src/lib/db.ts` & `src/lib/auth.ts` (Accounts & Cloud Stand Sync):
+`src/lib/db.ts` & `src/lib/auth.ts` (Accounts, Admin Management & Cloud Stand Sync):
   - Vercel / Production Env Vars (see `.env.example`):
       * `DATABASE_URL` (or `POSTGRES_URL`): Neon / Vercel Postgres connection string
       * `AUTH_SECRET`: Strong random secret for signing 30-day `wt_session` JWT cookies
-  - Auto-created PostgreSQL tables: `users` (`id`, `username`, `password_hash`,
-    `created_at`) and `user_stands` (`user_id`, `stands_json JSONB`,
-    `active_stand_id`, `updated_at`).
+  - Auto-created & idempotently migrated PostgreSQL tables:
+      * `users`: `id`, `username`, `password_hash`, `is_admin`, `is_blocked`,
+        `must_reset_password`, `created_at`, `last_login_at`. Automatically
+        seeds built-in `'admin'` (`password_hash = ''`, `is_admin = TRUE`,
+        `must_reset_password = TRUE`) via `ON CONFLICT (username) DO NOTHING`.
+      * `user_stands`: `user_id`, `stands_json JSONB`, `active_stand_id`,
+        `updated_at`.
+  - Session JWT (`wt_session`) carries `{ userId, username, isAdmin }`.
+    `requireAdminUser()` re-verifies against PostgreSQL that the caller still
+    exists, has `is_admin === true`, and `is_blocked === false`.
   - API Route Handlers:
-      * `POST /api/auth/register` (validates username/password, imports guest stands)
-      * `POST /api/auth/login`
+      * `POST /api/auth/register` (rejects reserved `'admin'`, validates credentials, imports guest stands)
+      * `POST /api/auth/login` (enforces `is_blocked` 403, handles `PASSWORD_RESET_REQUIRED` first-time admin & admin-triggered forced password resets, updates `last_login_at`)
       * `POST /api/auth/logout`
-      * `GET /api/auth/me`
-      * `GET` & `PUT /api/stands` (requires valid `wt_session` cookie)
+      * `GET /api/auth/me` (re-verifies against DB & clears cookie if blocked; returns `{ id, username, isAdmin }`)
+      * `GET` & `PUT /api/stands` (requires valid, non-blocked `wt_session` cookie)
+      * `GET /api/admin/users` (admin-only; lists all users with stand counts, strictly omitting `password_hash`)
+      * `PATCH /api/admin/users/[id]` (admin-only; `'reset-password'`, `'block'`, `'unblock'` with admin self-protection)
+      * `POST /api/admin/change-password` (admin-only; verifies `currentPassword` & rotates admin password)
+  - Protected `/admin` UI (`src/app/admin/page.tsx`): redirects non-admin users
+    immediately to `/`, displays system summary stats, user management table/
+    cards with confirmation prompts, and the admin self-password reset card.
+    `Navbar.tsx` shows a conditional **Admin** pill only when `isAdmin === true`
+    (synced live via `wt-auth-changed` browser events).
   - Note: `public/sw.js` explicitly bypasses caching for `/api/*` paths.
 
 `src/lib/mapForecastService.ts` & Interactive Map (`/map`):
@@ -330,16 +345,19 @@ Exported Constants & Functions:
 - `src/lib/mapForecastService.ts`       : Open-Meteo batch viewport scoring & in-memory cache
 - `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS` & stand validation/normalization
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
-- `src/lib/db.ts`                       : Neon/PostgreSQL schema init & user/stand queries
-- `src/lib/auth.ts`                     : `jose` JWT signing & Next.js 16 async `cookies()` session helpers
-- `src/app/api/auth/register/route.ts`  : `POST` username/password registration & guest stand import
-- `src/app/api/auth/login/route.ts`     : `POST` credential verification & session cookie issuance
+- `src/lib/db.ts`                       : Neon/PostgreSQL schema migrations, admin seed & user/stand queries
+- `src/lib/auth.ts`                     : `jose` JWT signing, async `cookies()` session helpers & `requireAdminUser()`
+- `src/app/api/auth/register/route.ts`  : `POST` username/password registration (blocks `'admin'`) & guest stand import
+- `src/app/api/auth/login/route.ts`     : `POST` login, blocked-account check & forced password-reset completion
 - `src/app/api/auth/logout/route.ts`    : `POST` session cookie clearing
-- `src/app/api/auth/me/route.ts`        : `GET` active authenticated user lookup
+- `src/app/api/auth/me/route.ts`        : `GET` active user lookup (DB re-verified, includes `isAdmin`)
 - `src/app/api/stands/route.ts`         : `GET` & `PUT` per-user cloud stand persistence
-- `src/components/Navbar.tsx`           : Shared top navigation bar (`/`, `/map`, & `/guide`)
+- `src/app/api/admin/users/route.ts`    : `GET` admin-only user directory with stand counts
+- `src/app/api/admin/users/[id]/route.ts`: `PATCH` admin-only user password reset & block/unblock
+- `src/app/api/admin/change-password/route.ts`: `POST` admin-only self password rotation
+- `src/components/Navbar.tsx`           : Shared top navigation bar (`/`, `/map`, `/guide`, & conditional `/admin`)
 - `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins
-- `src/components/AuthModal.tsx`        : Sign In / Create Account modal with guest stand migration
+- `src/components/AuthModal.tsx`        : Sign In / Create Account / Forced Set-New-Password modal
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
 - `src/components/PwaManager.tsx`       : Service worker registration & install banner
 - `src/app/manifest.ts`                 : Next.js 16 PWA web app manifest (`/manifest.webmanifest`)
@@ -348,6 +366,7 @@ Exported Constants & Functions:
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
 - `src/app/map/page.tsx`                : Interactive statewide Michigan Hunt Map (`'use client'`)
 - `src/app/guide/page.tsx`              : Static How It Works & User Guide (`/guide`, scoring breakdown & DNR rules)
+- `src/app/admin/page.tsx`              : Protected Admin User & Security Management Console (`/admin`)
 - `public/sw.js`                        : Offline app-shell & Open-Meteo network-first service worker
 - `public/icon-192.png`                 : PWA app icon (192x192, any + maskable)
 - `public/icon-512.png`                 : PWA app icon (512x512, any + maskable)

@@ -1,14 +1,28 @@
 // src/app/api/stands/route.ts
 import { NextResponse } from 'next/server';
-import { getCurrentUser } from '@/lib/auth';
-import { DatabaseConfigError, getUserStands, saveUserStands } from '@/lib/db';
+import { clearSessionCookie, getCurrentUser } from '@/lib/auth';
+import {
+  DatabaseConfigError,
+  findUserById,
+  getUserStands,
+  saveUserStands,
+} from '@/lib/db';
 import { DEFAULT_STANDS, sanitizeStandList } from '@/lib/standDefaults';
 
 export async function GET() {
+  const session = await getCurrentUser();
+  if (!session) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
   try {
-    const session = await getCurrentUser();
-    if (!session) {
-      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    const dbUser = await findUserById(session.userId);
+    if (!dbUser || dbUser.is_blocked) {
+      await clearSessionCookie();
+      return NextResponse.json(
+        { error: 'This account has been suspended by an administrator.' },
+        { status: 403 }
+      );
     }
 
     const record = await getUserStands(session.userId);
@@ -49,6 +63,15 @@ export async function PUT(request: Request) {
     const session = await getCurrentUser();
     if (!session) {
       return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
+
+    const dbUser = await findUserById(session.userId);
+    if (!dbUser || dbUser.is_blocked) {
+      await clearSessionCookie();
+      return NextResponse.json(
+        { error: 'This account has been suspended by an administrator.' },
+        { status: 403 }
+      );
     }
 
     const body: unknown = await request.json();

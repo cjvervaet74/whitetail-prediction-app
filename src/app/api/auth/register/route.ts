@@ -29,6 +29,13 @@ export async function POST(request: Request) {
     const trimmedUsername = typeof username === 'string' ? username.trim() : '';
     const rawPassword = typeof password === 'string' ? password : '';
 
+    if (trimmedUsername.toLowerCase() === 'admin') {
+      return NextResponse.json(
+        { error: 'The username "admin" is reserved and cannot be registered.' },
+        { status: 403 }
+      );
+    }
+
     if (!USERNAME_REGEX.test(trimmedUsername)) {
       return NextResponse.json(
         {
@@ -67,11 +74,15 @@ export async function POST(request: Request) {
         : initialStands[0].id;
 
     await saveUserStands(created.id, initialStands, initialActiveId);
-    await setSessionCookie({ userId: created.id, username: created.username });
+    await setSessionCookie({
+      userId: created.id,
+      username: created.username,
+      isAdmin: created.isAdmin,
+    });
 
     return NextResponse.json(
       {
-        user: { id: created.id, username: created.username },
+        user: { id: created.id, username: created.username, isAdmin: created.isAdmin },
         stands: initialStands,
         activeStandId: initialActiveId,
       },

@@ -661,6 +661,9 @@ export default function MichiganHuntDashboard() {
       setCloudStands(null);
       setCloudActiveStandId(null);
       setSyncError(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('wt-auth-changed'));
+      }
     }
   };
 
