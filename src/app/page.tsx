@@ -33,6 +33,7 @@ import {
   LogOut,
   CloudCheck,
   Loader2,
+  ExternalLink,
 } from 'lucide-react';
 import {
   DailyWeatherSummary,
@@ -78,6 +79,14 @@ function getRutPhaseBadgeStyle(phaseName: RutPhaseName) {
       return 'bg-orange-950/70 text-orange-200 border-orange-600/60';
     case 'Late Season':
       return 'bg-sky-950/70 text-sky-200 border-sky-700/60';
+    case 'Winter Survival':
+      return 'bg-slate-800/80 text-slate-200 border-slate-600/70';
+    case 'Spring Green-Up & Fawning':
+      return 'bg-teal-950/80 text-teal-200 border-teal-600/60';
+    case 'Summer Velvet & Bachelor Groups':
+      return 'bg-lime-950/80 text-lime-200 border-lime-600/60';
+    case 'Pre-Season Velvet Shed':
+      return 'bg-emerald-950/80 text-emerald-200 border-emerald-600/60';
     default:
       return 'bg-stone-800 text-stone-200 border-stone-600';
   }
@@ -888,6 +897,25 @@ export default function MichiganHuntDashboard() {
           </div>
         )}
 
+        {!loading && !error && forecast[0]?.seasonStatus.isOffSeason && (
+          <div className="mb-4 rounded-xl border border-amber-700/50 bg-stone-900/90 px-4 py-3 text-xs text-stone-300 flex flex-wrap items-center justify-between gap-2">
+            <span className="leading-snug">
+              <strong className="text-amber-200">Off-Season Mode:</strong> Showing live deer
+              movement, wind &amp; scouting conditions. Check current Michigan DNR regulations
+              before hunting.
+            </span>
+            <a
+              href={forecast[0].seasonStatus.dnrRegulationsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-semibold underline shrink-0"
+            >
+              <span>Michigan DNR Regs</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        )}
+
         {!loading && !error && (
           <div className="space-y-4">
             {forecast.map((day) => (
@@ -907,18 +935,27 @@ export default function MichiganHuntDashboard() {
                   </div>
 
                   <div className="sm:text-right">
-                    <span
-                      className={`inline-block text-xs font-semibold px-2.5 py-1 rounded-md ${
-                        day.seasonStatus.isOpen
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                          : 'bg-stone-800 text-stone-400'
+                    <a
+                      href={day.seasonStatus.dnrRegulationsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="View official Michigan DNR Deer Hunting Regulations"
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md border transition-colors ${
+                        !day.seasonStatus.isOffSeason
+                          ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:text-emerald-200'
+                          : 'bg-stone-800/90 border-stone-600/60 text-stone-300 hover:border-amber-400/60 hover:text-amber-200'
                       }`}
                     >
-                      {day.seasonStatus.seasonName}
-                    </span>
-                    {day.seasonStatus.isOpen && (
-                      <p className="text-[11px] text-stone-500 mt-0.5">{day.seasonStatus.weaponType}</p>
-                    )}
+                      <span>
+                        {day.seasonStatus.seasonYearLabel} {day.seasonStatus.seasonName}
+                      </span>
+                      <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
+                    </a>
+                    <p className="text-[11px] text-stone-500 mt-0.5">
+                      {day.seasonStatus.isOffSeason
+                        ? `${day.seasonStatus.weaponType} • DNR Regs ↗`
+                        : day.seasonStatus.weaponType}
+                    </p>
                   </div>
                 </div>
 

@@ -15,12 +15,14 @@ Purpose:
   Peninsula, Northern Lower Peninsula, and Southern Lower Peninsula), with
   default Livingston County stands preloaded.
 
-  The app combines 2026-2027 Michigan DNR deer season dates (UP/NLP/SLP),
-  whitetail rut phases, weather dynamics (cold fronts, barometric pressure,
-  wind speed/direction, precipitation, snow cover), solar times, DNR State
+  The app combines dynamically computed annual Michigan DNR deer season dates
+  (UP/NLP/SLP, auto-rolling each year with direct links to official DNR
+  regulations), year-round whitetail biology & rut phases (including off-season
+  scouting), weather dynamics (cold fronts, barometric pressure, wind
+  speed/direction, precipitation, snow cover), solar/lunar transits, DNR State
   Park / Recreation Area / State Game Area coordinates, and Private Land
   ZIP/Town/GPS stand profiles to produce 0-100 sit scores and actionable
-  hunting reasons.
+  hunting/scouting reasons 365 days a year.
 
 
 2. TECH STACK & INSTALLED PACKAGES
@@ -153,15 +155,19 @@ Exported Types:
     `snowDepthInches`), `lunarHighlights`, optional `lunarEventBadge`,
     `rating` (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`), `score`
     (0-100), and `reasons` (up to 4).
-  - `RutPhaseName`: `'Early Season' | 'Pre-Rut' | 'Peak Rut' | 'Post-Rut & Lockdown' | 'Late Season'`
+  - `SeasonInfo`: `{ isOpen, isOffSeason, seasonName, weaponType, seasonYearLabel, dnrRegulationsUrl }`
+    (populated on every `DayForecast` and `MapScoredPin`; links to `MICHIGAN_DNR_REGULATIONS_URL`)
+  - `HuntingSeasonRutPhaseName`: `'Early Season' | 'Pre-Rut' | 'Peak Rut' | 'Post-Rut & Lockdown' | 'Late Season'`
+  - `RutPhaseName`: `HuntingSeasonRutPhaseName | 'Winter Survival' | 'Spring Green-Up & Fawning' | 'Summer Velvet & Bachelor Groups' | 'Pre-Season Velvet Shed'`
   - `RutBiologyDetails`: `{ phaseName, basePoints, dateWindow, doeEstrusStatus, buckRutActivity, primaryBehavior, bestTimeOfDay }`
   - `DnrLegalHours`: `{ zone: 'A' | 'B' | 'C' | 'D', offsetMinutes: number, legalStart: string, legalStop: string, timezoneLabel: 'ET' | 'CT', legalStartMs: number, legalStopMs: number }`
   - `DayForecast`: Full day wrapper containing `date`, `dayOfWeek`,
-    `seasonStatus`, `rutPhase`, `rutBiology`, `dailySummary`, `lunar`,
-    `dnrLegalHours`, `sunrise`, `sunset`, `morning`, `evening`.
+    `seasonStatus` (`SeasonInfo`), `rutPhase`, `rutBiology`, `dailySummary`,
+    `lunar`, `dnrLegalHours`, `sunrise`, `sunset`, `morning`, `evening`.
 
 Exported Constants & Functions:
   - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
+  - `MICHIGAN_DNR_REGULATIONS_URL`: `'https://www.michigan.gov/dnr/managing-resources/laws/regulations/deer'`
   - `degreesToCardinal(deg)`: Maps 0-360 degrees to 16-point compass string.
   - `getLunarPhaseName(phaseValue)`: Maps `0.0–1.0` lunar phase into 8 phases.
   - `getDnrLegalShootingHours(date, dnrTimeZone, isCentralTime?)`: Computes
@@ -169,34 +175,39 @@ Exported Constants & Functions:
     meridian (`42.65, -83.85`) + zone offset (`+0/+6/+12/+18m`) in `ET` or `CT`.
   - `decodeWmoWeatherCode(code)`: Maps standard WMO codes (0–99) to hunter-
     friendly sky/precip labels and `WeatherConditionCategory`.
-  - `getMichiganSeason(date, region = 'SLP')`: 2026-2027 Michigan DNR rules
-    (`region: 'UP' | 'NLP' | 'SLP'`):
-      * Oct 1 - Nov 14: Early Archery
-      * Nov 15 - Nov 30: Regular Firearm
-      * NLP/SLP Dec 1 - Dec 3: Late Archery
-      * NLP/SLP Dec 4 - Dec 6: December Firearm & Late Archery
-      * NLP/SLP Dec 7 - Dec 31: Late Antlerless Firearm & Late Archery
-      * NLP/SLP Jan 1: Closing Day (Late Archery & Antlerless)
-      * UP Dec 4 - Dec 13: UP Muzzleloading & Late Archery (No Crossbow)
-      * UP Dec 1 - Dec 3, Dec 14 - Jan 1: UP Late Archery (Bow only)
-      * Jan 2 - Sep 30: Closed / Off-Season
+  - `getMichiganSeason(date, region = 'SLP')`: Dynamically computed annual
+    Michigan DNR season rules (`region: 'UP' | 'NLP' | 'SLP'`), rolling forward
+    `seasonYearLabel` (`YYYY–YYYY+1`, e.g. `2026–2027`) and weekday-anchored
+    dates automatically every year:
+      * 2nd Sat–Sun of Sept: Liberty Hunt (Youth & Disabilities)
+      * Oct 1 – Nov 14: Early Archery (includes 3rd Thu–Sun of Oct Independence Hunt)
+      * Nov 15 – Nov 30: Regular Firearm
+      * Dynamic 1st Friday of Dec:
+        - UP: 10-day UP Muzzleloading & Late Archery (No Crossbow); remaining Dec 1 – Jan 1 is UP Late Archery (Bow only)
+        - NLP/SLP: 3-day December Firearm & Late Archery; Dec 1 – pre-Fri is Late Archery; post-Sun – Dec 31 is Late Antlerless Firearm & Late Archery; Jan 1 is Closing Day (Late Archery & Antlerless)
+      * Jan 2 – Sep 30 (outside Liberty Hunt): `isOffSeason: true`, `isOpen: false`, `seasonName: 'Off-Season (No Active Deer Season)'`, `weaponType: 'Scouting & Trail Cam Monitoring Only'`
   - `getRutBiologyDetails(date, region = 'SLP')`: Returns full `RutBiologyDetails`
     (Doe Estrus status, Buck Rut activity, Primary Behavior, Best Time of Day,
-    regional date window, and basePoints) calibrated for `SLP`, `NLP` (+4-5d),
-    and `UP` (+7-8d).
-  - `getAllRutBiologyPhases(region = 'SLP')`: Returns all 5 ordered phases with
-    regional date windows for the collapsible 5-phase reference accordion.
-  - `getRutPhase(date, region = 'SLP')`: Returns rut phase subtitle and base
+    regional date window, and basePoints) year-round—including the 5 hunting
+    phases calibrated for `SLP`, `NLP` (+4-5d), and `UP` (+7-8d) plus 4
+    off-season phases (`Winter Survival`, `Spring Green-Up & Fawning`,
+    `Summer Velvet & Bachelor Groups`, `Pre-Season Velvet Shed`).
+  - `getAllRutBiologyPhases(region = 'SLP')`: Returns the 5 ordered hunting-
+    season phases with regional date windows for the collapsible 5-phase
+    reference accordion.
+  - `getRutPhase(date, region = 'SLP')`: Returns phase subtitle and base
     points (12 to 30) using `getRutBiologyDetails()`.
-  - `calculateSitScore(params)`: Computes 0-100 sit score using:
-      1. Rut phase (up to 30 pts)
+  - `calculateSitScore(params)`: Computes 0-100 sit/movement score year-round
+    (never short-circuits to `Closed`/0 during the off-season) using:
+      1. Biological / rut phase (up to 30 pts)
       2. 24h temperature delta / cold front detection (up to 25 pts)
       3. Barometric pressure & 6h trend (up to 15 pts)
       4. Wind speed, gusts & stand direction alignment (up to 15 pts; -30
          penalty if within 30 deg of a `badWindDirections` entry; -5 penalty &
          cover-pinning warning if sustained > 22 mph or gusts >= 25 mph)
-      5. Hunting pressure by day of week, opening day, and public/private land
-         (up to 15 pts; dynamic county label in weekend public land reason)
+      5. Hunting pressure by day of week, dynamic opening days, and public/
+         private land (up to 15 pts; in `isOffSeason` mode awards +12 pts for
+         zero hunting pressure supporting natural deer movement)
       6. Snow cover (+8 in Dec if >= 2") and precipitation (-18 if > 2.5mm,
          +4 for light mist/flurries <= 1.0mm)
       7. Lunar & solunar transit modifiers (balanced -4 to +8 pts):
@@ -205,7 +216,7 @@ Exported Constants & Functions:
          * +3 pts on dark nights (`illuminationPct <= 20`)
          * -3 pts on bright moon nights (`illuminationPct >= 85`), or +2 pts
            during Peak Rut
-    Ratings: Prime (>=78), Good (>=60), Fair (>=40), Poor (<40), Closed (0).
+    Ratings: Prime (>=78), Good (>=60), Fair (>=40), Poor (<40).
 
 
 6. WEATHER, GEOCODING & LOCATION SERVICES
@@ -275,7 +286,9 @@ Exported Constants & Functions:
     within the active Leaflet bounding box (prioritizing saved stands, capped
     at 28 pins), batches uncached coordinates into a single Open-Meteo GET
     request (15-min in-memory cache keyed by rounded `lat,lon`), and scores
-    both Morning & Evening sits with DNR Legal Hours and lunar transits.
+    both Morning & Evening sits year-round with `seasonStatus` (clickable
+    Michigan DNR regulations link in the detail drawer), DNR Legal Hours, and
+    lunar transits.
   - `src/components/HuntMapCanvas.tsx` wraps Leaflet directly via `useRef`/
     `useEffect` (imported with `next/dynamic` `{ ssr: false }` inside
     `src/app/map/page.tsx`) to avoid React 19 peer-dependency conflicts,

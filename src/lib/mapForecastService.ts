@@ -2,11 +2,13 @@
 import * as SunCalc from 'suncalc';
 import {
   DnrLegalHours,
+  SeasonInfo,
   SitForecast,
   StandProfile,
   calculateSitScore,
   getDnrLegalShootingHours,
   getLunarPhaseName,
+  getMichiganSeason,
 } from './huntEngine';
 import {
   DEFAULT_COUNTY_ID,
@@ -51,6 +53,7 @@ export interface MapScoredPin {
   lon: number;
   morning: SitForecast;
   evening: SitForecast;
+  seasonStatus: SeasonInfo;
   dnrLegalHours: DnrLegalHours;
   activeSit: SitForecast;
 }
@@ -448,6 +451,7 @@ function scoreCandidateForDay(
     lon: candidate.lon,
     morning,
     evening,
+    seasonStatus: getMichiganSeason(dateObj, candidate.region),
     dnrLegalHours,
     activeSit: period === 'Morning' ? morning : evening,
   };

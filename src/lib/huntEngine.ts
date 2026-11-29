@@ -80,6 +80,17 @@ export interface SitForecast {
 }
 
 export type RutPhaseName =
+  | 'Winter Survival'
+  | 'Spring Green-Up & Fawning'
+  | 'Summer Velvet & Bachelor Groups'
+  | 'Pre-Season Velvet Shed'
+  | 'Early Season'
+  | 'Pre-Rut'
+  | 'Peak Rut'
+  | 'Post-Rut & Lockdown'
+  | 'Late Season';
+
+export type HuntingSeasonRutPhaseName =
   | 'Early Season'
   | 'Pre-Rut'
   | 'Peak Rut'
@@ -106,14 +117,22 @@ export interface DnrLegalHours {
   legalStopMs: number;
 }
 
+export const MICHIGAN_DNR_REGULATIONS_URL =
+  'https://www.michigan.gov/dnr/managing-resources/laws/regulations/deer';
+
+export interface SeasonInfo {
+  isOpen: boolean;
+  isOffSeason: boolean;
+  seasonName: string;
+  weaponType: string;
+  seasonYearLabel: string;
+  dnrRegulationsUrl: string;
+}
+
 export interface DayForecast {
   date: string; // YYYY-MM-DD
   dayOfWeek: string;
-  seasonStatus: {
-    isOpen: boolean;
-    seasonName: string;
-    weaponType: string;
-  };
+  seasonStatus: SeasonInfo;
   rutPhase: string;
   rutBiology: RutBiologyDetails;
   dailySummary: DailyWeatherSummary;
@@ -251,93 +270,201 @@ function angularDifference(a: number, b: number): number {
   return diff > 180 ? 360 - diff : diff;
 }
 
+function getNthWeekdayOfMonth(
+  year: number,
+  jsMonth: number, // 0-11
+  weekday: number, // 0=Sun..6=Sat
+  nth: number // 1-based
+): number {
+  const firstDayOfWeek = new Date(year, jsMonth, 1).getDay();
+  const offset = (weekday - firstDayOfWeek + 7) % 7;
+  return 1 + offset + (nth - 1) * 7;
+}
+
+function getSeasonYearLabel(date: Date): string {
+  const year = date.getFullYear();
+  const jsMonth = date.getMonth(); // 0=Jan..11=Dec
+  const day = date.getDate();
+
+  if (jsMonth >= 8) {
+    return `${year}–${year + 1}`;
+  }
+  if (jsMonth === 0 && day === 1) {
+    return `${year - 1}–${year}`;
+  }
+  return `${year}`;
+}
+
 /**
- * 2026-2027 Michigan DNR Season Rules (statewide: UP, NLP, and SLP)
- * Note: All deer seasons close Jan 1 under 2026-2027 rules.
+ * Dynamic Annual Michigan DNR Deer Season Rules (statewide: UP, NLP, and SLP).
+ * Automatically rolls forward each calendar year without manual date edits,
+ * linking to the evergreen Michigan DNR Current Deer Hunting Regulations URL.
  */
 export function getMichiganSeason(
   date: Date,
   region: MichiganRegion = 'SLP'
-): { isOpen: boolean; seasonName: string; weaponType: string } {
+): SeasonInfo {
+  const year = date.getFullYear();
   const month = date.getMonth() + 1; // 1-12
   const day = date.getDate();
+  const seasonYearLabel = getSeasonYearLabel(date);
+  const dnrRegulationsUrl = MICHIGAN_DNR_REGULATIONS_URL;
 
-  // Closed Jan 2 through Sept 30
-  if (month === 1 && day > 1) {
-    return { isOpen: false, seasonName: 'Season Closed', weaponType: 'None' };
-  }
-  if (month >= 2 && month <= 9) {
-    return { isOpen: false, seasonName: 'Off-Season', weaponType: 'None' };
+  // Off-Season: Jan 2 through Sept 30 (note Liberty Hunt 2nd Sat-Sun of Sept)
+  if ((month === 1 && day > 1) || (month >= 2 && month <= 9)) {
+    if (month === 9) {
+      const libertySat = getNthWeekdayOfMonth(year, 8, 6, 2); // 2nd Saturday of Sept
+      if (day === libertySat || day === libertySat + 1) {
+        return {
+          isOpen: false,
+          isOffSeason: true,
+          seasonName: 'Off-Season (Liberty Youth/Disabled Hunt)',
+          weaponType: 'Youth/Disabled Firearm • General Scouting Only',
+          seasonYearLabel,
+          dnrRegulationsUrl,
+        };
+      }
+    }
+
+    return {
+      isOpen: false,
+      isOffSeason: true,
+      seasonName: 'Off-Season',
+      weaponType: 'Scouting & Trail Cam Monitoring Only',
+      seasonYearLabel,
+      dnrRegulationsUrl,
+    };
   }
 
-  // October 1 - November 14: Early Archery
+  // October 1 - November 14: Early Archery (with Independence Hunt mid-October Thu-Sun)
   if (month === 10 || (month === 11 && day <= 14)) {
-    return { isOpen: true, seasonName: 'Early Archery', weaponType: 'Bow / Crossbow' };
+    if (month === 10) {
+      const thirdThu = getNthWeekdayOfMonth(year, 9, 4, 3);
+      if (day >= thirdThu && day <= thirdThu + 3) {
+        return {
+          isOpen: true,
+          isOffSeason: false,
+          seasonName: 'Early Archery & Independence Hunt',
+          weaponType: 'Bow / Crossbow • Eligible Disabled Firearm',
+          seasonYearLabel,
+          dnrRegulationsUrl,
+        };
+      }
+    }
+    return {
+      isOpen: true,
+      isOffSeason: false,
+      seasonName: 'Early Archery',
+      weaponType: 'Bow / Crossbow',
+      seasonYearLabel,
+      dnrRegulationsUrl,
+    };
   }
 
   // November 15 - November 30: Regular Firearm
   if (month === 11 && day >= 15 && day <= 30) {
-    return { isOpen: true, seasonName: 'Regular Firearm', weaponType: 'All Legal Firearms' };
+    return {
+      isOpen: true,
+      isOffSeason: false,
+      seasonName: 'Regular Firearm',
+      weaponType: 'All Legal Firearms',
+      seasonYearLabel,
+      dnrRegulationsUrl,
+    };
   }
 
-  // Upper Peninsula December 1 - January 1 rules (Muzzleloading Dec 4-13 + Late Archery, no UP Late Antlerless Firearm)
+  const firstFriDec = getNthWeekdayOfMonth(year, 11, 5, 1);
+
+  // Upper Peninsula December 1 - January 1 rules (Muzzleloading 10 days starting 1st Fri Dec + Late Archery)
   if (region === 'UP') {
     if (month === 12) {
-      if (day >= 4 && day <= 13) {
+      if (day >= firstFriDec && day <= firstFriDec + 9) {
         return {
           isOpen: true,
+          isOffSeason: false,
           seasonName: 'UP Muzzleloading & Late Archery',
           weaponType: 'Muzzleloader / Bow (No Crossbow)',
+          seasonYearLabel,
+          dnrRegulationsUrl,
         };
       }
       return {
         isOpen: true,
+        isOffSeason: false,
         seasonName: 'UP Late Archery',
         weaponType: 'Bow (No Crossbow)',
+        seasonYearLabel,
+        dnrRegulationsUrl,
       };
     }
     if (month === 1 && day === 1) {
       return {
         isOpen: true,
+        isOffSeason: false,
         seasonName: 'Closing Day (UP Late Archery)',
         weaponType: 'Bow (No Crossbow)',
+        seasonYearLabel,
+        dnrRegulationsUrl,
       };
     }
   }
 
   // Lower Peninsula (NLP & SLP) December 1 - January 1 (Overlapping Late Archery + Dec Firearm + Late Antlerless)
   if (month === 12) {
-    if (day >= 4 && day <= 6) {
+    if (day >= firstFriDec && day <= firstFriDec + 2) {
       return {
         isOpen: true,
+        isOffSeason: false,
         seasonName: 'December Firearm & Late Archery',
         weaponType: 'Firearm / Bow / Crossbow',
+        seasonYearLabel,
+        dnrRegulationsUrl,
       };
     }
-    if (day >= 7) {
+    if (day > firstFriDec + 2) {
       return {
         isOpen: true,
+        isOffSeason: false,
         seasonName: 'Late Antlerless Firearm & Late Archery',
         weaponType: 'Firearm (Antlerless) / Bow (Any)',
+        seasonYearLabel,
+        dnrRegulationsUrl,
       };
     }
-    return { isOpen: true, seasonName: 'Late Archery', weaponType: 'Bow / Crossbow' };
+    return {
+      isOpen: true,
+      isOffSeason: false,
+      seasonName: 'Late Archery',
+      weaponType: 'Bow / Crossbow',
+      seasonYearLabel,
+      dnrRegulationsUrl,
+    };
   }
 
   if (month === 1 && day === 1) {
     return {
       isOpen: true,
+      isOffSeason: false,
       seasonName: 'Closing Day (Late Archery & Antlerless)',
       weaponType: 'Firearm (Antlerless) / Bow (Any)',
+      seasonYearLabel,
+      dnrRegulationsUrl,
     };
   }
 
-  return { isOpen: false, seasonName: 'Closed', weaponType: 'None' };
+  return {
+    isOpen: false,
+    isOffSeason: true,
+    seasonName: 'Off-Season',
+    weaponType: 'Scouting & Trail Cam Monitoring Only',
+    seasonYearLabel,
+    dnrRegulationsUrl,
+  };
 }
 
 const REGIONAL_DATE_WINDOWS: Record<
   MichiganRegion,
-  Record<RutPhaseName, string>
+  Record<HuntingSeasonRutPhaseName, string>
 > = {
   SLP: {
     'Early Season': 'Oct 1 – Oct 20',
@@ -362,10 +489,68 @@ const REGIONAL_DATE_WINDOWS: Record<
   },
 };
 
+const OFF_SEASON_DATE_WINDOWS: Record<
+  Exclude<RutPhaseName, HuntingSeasonRutPhaseName>,
+  string
+> = {
+  'Winter Survival': 'Jan 2 – Mar 31',
+  'Spring Green-Up & Fawning': 'Apr 1 – Jun 30',
+  'Summer Velvet & Bachelor Groups': 'Jul 1 – Aug 31',
+  'Pre-Season Velvet Shed': 'Sept 1 – Sept 30',
+};
+
 const RUT_PHASE_CATALOG: Record<
   RutPhaseName,
   Omit<RutBiologyDetails, 'dateWindow'>
 > = {
+  'Winter Survival': {
+    phaseName: 'Winter Survival',
+    basePoints: 12,
+    doeEstrusStatus:
+      'Anestrus (Gestation) — Bred does focus strictly on winter survival and fetal nutrition.',
+    buckRutActivity:
+      'Antler Casting & Recovery — Testosterone bottoms out; bucks shed antlers and conserve energy in thermal cover.',
+    primaryBehavior:
+      'Bucks shed antlers and conserve energy in dense cedar/tamarack cover; late afternoon feeding on high-carb browse and ag.',
+    bestTimeOfDay:
+      'Warmest late-afternoon hours (2:00 PM – dusk) on south-facing slopes and winter food sources for glassing & shed scouting.',
+  },
+  'Spring Green-Up & Fawning': {
+    phaseName: 'Spring Green-Up & Fawning',
+    basePoints: 15,
+    doeEstrusStatus:
+      'Fawning & Maternal Isolation (May–Jun) — Pregnant does isolate in thick cover to drop and conceal fawns.',
+    buckRutActivity:
+      'New Antler Pedicle Growth — Velvet antlers begin sprouting; bucks remain docile and rebuild body mass.',
+    primaryBehavior:
+      'High daytime movement on emerging green clover, alfalfa, and spring browse; does isolate for fawning in May/June.',
+    bestTimeOfDay:
+      'Early morning and last 2 hours before dark along emerging clover, green fields, and creek bottoms.',
+  },
+  'Summer Velvet & Bachelor Groups': {
+    phaseName: 'Summer Velvet & Bachelor Groups',
+    basePoints: 16,
+    doeEstrusStatus:
+      'Lactation & Fawn Rearing — Does and fawns travel predictable short loops between bedding, water, and forage.',
+    buckRutActivity:
+      'Velvet Bachelor Groups — Bucks travel in predictable bachelor groups as velvet racks approach full size.',
+    primaryBehavior:
+      'Bucks form predictable velvet bachelor groups; evening movement peaks near mineral/water, soybeans, and alfalfa.',
+    bestTimeOfDay:
+      'Last 90 minutes of daylight for long-range glassing over soybeans, alfalfa, and water holes.',
+  },
+  'Pre-Season Velvet Shed': {
+    phaseName: 'Pre-Season Velvet Shed',
+    basePoints: 17,
+    doeEstrusStatus:
+      'Pre-Season Nutrition — Family groups transition from summer greens toward early acorns and soft mast.',
+    buckRutActivity:
+      'Velvet Shed & Dispersal — Velvet strips in early September; bachelor groups begin dispersing toward fall ranges.',
+    primaryBehavior:
+      'Velvet strips early September; bachelor groups disperse; prime glassing and trail-camera scouting ahead of Oct 1 opener.',
+    bestTimeOfDay:
+      'Final 90 minutes before dusk near early oak acorns, apple trees, and timber staging edges.',
+  },
   'Early Season': {
     phaseName: 'Early Season',
     basePoints: 12,
@@ -428,7 +613,7 @@ const RUT_PHASE_CATALOG: Record<
   },
 };
 
-const RUT_PHASE_ORDER: RutPhaseName[] = [
+const RUT_PHASE_ORDER: HuntingSeasonRutPhaseName[] = [
   'Early Season',
   'Pre-Rut',
   'Peak Rut',
@@ -453,6 +638,32 @@ export function getRutBiologyDetails(
   const day = date.getDate();
   const md = month * 100 + day;
 
+  // Off-Season year-round biological phases (Jan 2 - Sept 30)
+  if (md >= 102 && md <= 331) {
+    return {
+      ...RUT_PHASE_CATALOG['Winter Survival'],
+      dateWindow: `${OFF_SEASON_DATE_WINDOWS['Winter Survival']} (Off-Season)`,
+    };
+  }
+  if (md >= 401 && md <= 630) {
+    return {
+      ...RUT_PHASE_CATALOG['Spring Green-Up & Fawning'],
+      dateWindow: `${OFF_SEASON_DATE_WINDOWS['Spring Green-Up & Fawning']} (Off-Season)`,
+    };
+  }
+  if (md >= 701 && md <= 831) {
+    return {
+      ...RUT_PHASE_CATALOG['Summer Velvet & Bachelor Groups'],
+      dateWindow: `${OFF_SEASON_DATE_WINDOWS['Summer Velvet & Bachelor Groups']} (Off-Season)`,
+    };
+  }
+  if (md >= 901 && md <= 930) {
+    return {
+      ...RUT_PHASE_CATALOG['Pre-Season Velvet Shed'],
+      dateWindow: `${OFF_SEASON_DATE_WINDOWS['Pre-Season Velvet Shed']} (Off-Season)`,
+    };
+  }
+
   const cutoffs =
     region === 'UP'
       ? { earlyEnd: 1028, preRutEnd: 1112, peakEnd: 1124, postRutEnd: 1210 }
@@ -460,8 +671,8 @@ export function getRutBiologyDetails(
       ? { earlyEnd: 1024, preRutEnd: 1109, peakEnd: 1121, postRutEnd: 1208 }
       : { earlyEnd: 1020, preRutEnd: 1104, peakEnd: 1118, postRutEnd: 1205 };
 
-  let phase: RutPhaseName;
-  if (md >= 801 && md <= cutoffs.earlyEnd) {
+  let phase: HuntingSeasonRutPhaseName;
+  if (md >= 1001 && md <= cutoffs.earlyEnd) {
     phase = 'Early Season';
   } else if (md > cutoffs.earlyEnd && md <= cutoffs.preRutEnd) {
     phase = 'Pre-Rut';
@@ -485,6 +696,10 @@ export function getRutPhase(
 ): { name: string; basePoints: number } {
   const details = getRutBiologyDetails(date, region);
   const subtitleMap: Record<RutPhaseName, string> = {
+    'Winter Survival': 'Winter Survival (Antler Casting)',
+    'Spring Green-Up & Fawning': 'Spring Green-Up & Fawning',
+    'Summer Velvet & Bachelor Groups': 'Summer Velvet (Bachelor Groups)',
+    'Pre-Season Velvet Shed': 'Pre-Season Scouting (Velvet Shed)',
     'Early Season': 'Early Season (Bed-to-Feed)',
     'Pre-Rut': 'Pre-Rut (Seeking & Scrapes)',
     'Peak Rut': 'Peak Rut (Chasing & All-Day Cruising)',
@@ -547,36 +762,6 @@ export function calculateSitScore(params: {
   let pressureTrend: 'Rising' | 'Falling' | 'Steady' = 'Steady';
   if (params.pressureChange6h >= 0.04) pressureTrend = 'Rising';
   else if (params.pressureChange6h <= -0.04) pressureTrend = 'Falling';
-
-  if (!season.isOpen) {
-    return {
-      period: params.period,
-      startTime: params.startTime,
-      endTime: params.endTime,
-      score: 0,
-      rating: 'Closed',
-      tempF: Math.round(params.tempF),
-      feelsLikeF: Math.round(params.feelsLikeF),
-      tempDelta24h: Math.round(params.tempDelta24h),
-      pressureInHg: Number(params.pressureInHg.toFixed(2)),
-      pressureTrend,
-      windSpeedMph: Math.round(params.windSpeedMph),
-      windGustsMph: roundedGusts,
-      windDirDegrees: Math.round(params.windDirDegrees),
-      windCardinal,
-      windStatus: 'Acceptable',
-      conditionLabel: decodedWeather.label,
-      conditionCategory: decodedWeather.category,
-      cloudCoverPct: Math.round(params.cloudCoverPct),
-      humidityPct: Math.round(params.humidityPct),
-      precipProb: Math.round(params.precipProb),
-      precipInches,
-      snowfallInches,
-      snowDepthInches: Number(params.snowDepthInches.toFixed(1)),
-      lunarHighlights: [],
-      reasons: ['Michigan DNR deer season is closed on this date.'],
-    };
-  }
 
   let score = 0;
   const reasons: string[] = [];
@@ -651,30 +836,37 @@ export function calculateSitScore(params: {
   const dayOfWeek = params.date.getDay(); // 0=Sun, 6=Sat
   const month = params.date.getMonth() + 1;
   const dayOfMonth = params.date.getDate();
-  const isOpeningDay =
-    (month === 10 && dayOfMonth === 1) ||
-    (month === 11 && dayOfMonth === 15) ||
-    (month === 12 && dayOfMonth === 4);
 
-  if (isOpeningDay) {
-    if (params.period === 'Morning') {
-      score += 13;
-      reasons.push(`Opening morning hunter movement often pushes deer past stationary stands.`);
-    } else {
-      score += 3;
-      reasons.push(`Heavy opening-day pressure typically makes evening movement erratic.`);
-    }
-  } else if (dayOfWeek >= 2 && dayOfWeek <= 4) {
-    score += params.stand.landType === 'public' ? 15 : 14;
-    reasons.push(`Low mid-week pressure allows natural deer travel.`);
-  } else if (dayOfWeek === 0 || dayOfWeek === 6) {
-    score += params.stand.landType === 'public' ? 3 : 8;
-    if (params.stand.landType === 'public') {
-      const locationLabel = county ? `${formatCountyName(county)} public land` : 'public land';
-      reasons.push(`Weekend pressure on ${locationLabel} pushes mature bucks nocturnal.`);
-    }
+  if (season.isOffSeason) {
+    score += 12;
+    reasons.push(`Off-season scouting mode: zero hunting pressure supports natural deer travel.`);
   } else {
-    score += 10;
+    const firstFriDec = getNthWeekdayOfMonth(params.date.getFullYear(), 11, 5, 1);
+    const isOpeningDay =
+      (month === 10 && dayOfMonth === 1) ||
+      (month === 11 && dayOfMonth === 15) ||
+      (month === 12 && dayOfMonth === firstFriDec);
+
+    if (isOpeningDay) {
+      if (params.period === 'Morning') {
+        score += 13;
+        reasons.push(`Opening morning hunter movement often pushes deer past stationary stands.`);
+      } else {
+        score += 3;
+        reasons.push(`Heavy opening-day pressure typically makes evening movement erratic.`);
+      }
+    } else if (dayOfWeek >= 2 && dayOfWeek <= 4) {
+      score += params.stand.landType === 'public' ? 15 : 14;
+      reasons.push(`Low mid-week pressure allows natural deer travel.`);
+    } else if (dayOfWeek === 0 || dayOfWeek === 6) {
+      score += params.stand.landType === 'public' ? 3 : 8;
+      if (params.stand.landType === 'public') {
+        const locationLabel = county ? `${formatCountyName(county)} public land` : 'public land';
+        reasons.push(`Weekend pressure on ${locationLabel} pushes mature bucks nocturnal.`);
+      }
+    } else {
+      score += 10;
+    }
   }
 
   // 6. Precipitation & Snow Cover Modifiers

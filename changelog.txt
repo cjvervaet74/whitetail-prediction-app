@@ -658,3 +658,52 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Clickable Michigan DNR Regulations Badges, Auto-Rolling Season Dates & Year-Round Off-Season Mode
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/huntEngine.ts
+  - Exported `MICHIGAN_DNR_REGULATIONS_URL` (`https://www.michigan.gov/dnr/managing-resources/laws/regulations/deer`)
+    and `SeasonInfo` (`isOpen`, `isOffSeason`, `seasonName`, `weaponType`,
+    `seasonYearLabel`, `dnrRegulationsUrl`) on `DayForecast`.
+  - Rewrote `getMichiganSeason(date, region)` to compute annual hunting season
+    labels (`YYYY–YYYY+1`, e.g. `2026–2027` -> `2027–2028`) and weekday-
+    anchored dates dynamically for any year (Liberty Hunt 2nd Sat–Sun of Sept,
+    Independence Hunt 3rd Thu–Sun of Oct, Oct 1–Nov 14 Early Archery, Nov 15–
+    Nov 30 Regular Firearm, dynamic 1st-Friday of Dec UP Muzzleloading 10-day
+    window & LP Dec Firearm 3-day window, Late Antlerless, and Late Archery
+    through Jan 1), with clear `isOffSeason: true` metadata for Jan 2–Sept 30.
+  - Extended `RutPhaseName` with four off-season whitetail biology phases
+    (`Winter Survival`, `Spring Green-Up & Fawning`, `Summer Velvet & Bachelor
+    Groups`, `Pre-Season Velvet Shed`) in `getRutBiologyDetails()`, while
+    keeping `getAllRutBiologyPhases()` focused on the 5 hunting-season phases.
+  - Removed the `Closed` / `0` score short-circuit in `calculateSitScore()` so
+    both `/` and `/map` remain 100% functional year-round, awarding `+12` zero
+    hunting pressure points in off-season scouting mode and dynamically
+    detecting December opening days.
+- src/lib/mapForecastService.ts
+  - Added `seasonStatus: SeasonInfo` to `MapScoredPin` using
+    `getMichiganSeason(dateObj, candidate.region)`.
+- src/app/page.tsx
+  - Turned every daily forecast card's Season Badge into a clickable external
+    hyperlink (`target="_blank" rel="noopener noreferrer"`) to the official
+    Michigan DNR Deer Hunting Regulations page, showing `{seasonYearLabel}
+    {seasonName}` with an `ExternalLink` icon and distinct emerald (active
+    season) vs. stone/amber-hover (off-season) styling.
+  - Added badge styling for all 4 off-season whitetail biological phases and a
+    non-intrusive top dashboard Off-Season Mode banner when the active forecast
+    falls outside an open deer season.
+- src/app/map/page.tsx
+  - Added a clickable Michigan DNR Season Badge row (with `ExternalLink` icon,
+    dynamic season year label, active/off-season styling, and `weaponType`) to
+    the selected-pin Location Detail Drawer.
+- agentreference.txt
+  - Updated project overview, `SeasonInfo`, dynamic annual season rules,
+    year-round off-season biology/scoring, and `/map` season badge notes.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

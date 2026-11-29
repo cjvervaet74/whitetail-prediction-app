@@ -33,6 +33,7 @@ import {
   Satellite,
   Trees,
   Home,
+  ExternalLink,
 } from 'lucide-react';
 import {
   LIVINGSTON_COORDS,
@@ -1078,6 +1079,30 @@ export default function MichiganHuntMapPage() {
                       {selectedPin.evening.startTime} – {selectedPin.evening.endTime}
                     </p>
                   </button>
+                </div>
+
+                {/* Clickable Michigan DNR Season Badge */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    href={selectedPin.seasonStatus.dnrRegulationsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="View official Michigan DNR Deer Hunting Regulations"
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md border transition-colors ${
+                      !selectedPin.seasonStatus.isOffSeason
+                        ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:text-emerald-200'
+                        : 'bg-stone-800/90 border-stone-600/60 text-stone-300 hover:border-amber-400/60 hover:text-amber-200'
+                    }`}
+                  >
+                    <span>
+                      {selectedPin.seasonStatus.seasonYearLabel}{' '}
+                      {selectedPin.seasonStatus.seasonName}
+                    </span>
+                    <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
+                  </a>
+                  <span className="text-[11px] text-stone-400">
+                    {selectedPin.seasonStatus.weaponType}
+                  </span>
                 </div>
 
                 {/* DNR Legal Shooting Hours */}
