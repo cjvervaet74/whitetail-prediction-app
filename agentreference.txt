@@ -10,14 +10,16 @@ Name: whitetail-prediction-app
 Location: c:\whitetail-prediction-app
 Purpose:
   A Next.js web application for predicting whitetail deer hunting sit quality
-  (Morning and Evening sits) in Livingston County, Michigan (Howell / Brighton
-  center: lat 42.6073, lon -83.9294).
+  (Morning and Evening sits) statewide across all 83 Michigan counties (Upper
+  Peninsula, Northern Lower Peninsula, and Southern Lower Peninsula), with
+  default Livingston County stands preloaded.
 
-  The app combines 2026-2027 Michigan DNR Lower Peninsula deer season dates,
+  The app combines 2026-2027 Michigan DNR deer season dates (UP/NLP/SLP),
   whitetail rut phases, weather dynamics (cold fronts, barometric pressure,
-  wind speed/direction, precipitation, snow cover), solar times, and
-  stand-specific wind/land-type profiles to produce 0-100 sit scores and
-  actionable hunting reasons.
+  wind speed/direction, precipitation, snow cover), solar times, DNR State
+  Park / Recreation Area / State Game Area coordinates, and Private Land
+  ZIP/Town/GPS stand profiles to produce 0-100 sit scores and actionable
+  hunting reasons.
 
 
 2. TECH STACK & INSTALLED PACKAGES
@@ -62,14 +64,40 @@ Completed:
   [x] Project root verified (`package.json`, `tsconfig.json`, `src/app/page.tsx`)
       and confirmed clean (no leftover duplicate nested directory).
   [x] Dependencies verified and `@types/suncalc` installed in `package.json`.
-  [x] Core scoring engine created at `src/lib/huntEngine.ts`.
-  [x] Weather & solar forecast service created at `src/lib/weatherService.ts`
-      (Open-Meteo 10-day + 1 past day hourly forecast + `suncalc` v2.1.4
-      sunrise/sunset sit windows -> `DayForecast[]`).
-  [x] Interactive client-side dashboard UI implemented in `src/app/page.tsx`
-      with 3 Livingston County stand presets (`DEFAULT_STANDS`), stand
-      selector, 10-day `DayForecast` cards, `SitCard` morning/evening panels,
-      wind-status highlighting, season/rut headers, and loading/error states.
+  [x] Statewide Michigan County & DNR Public Hunting Land dataset created at
+      `src/lib/michiganLands.ts`:
+      * All 83 Michigan counties (`MICHIGAN_COUNTIES`) with `id`, `name`,
+        `region` (`'UP'` 15 | `'NLP'` 33 | `'SLP'` 35), and geographic centers.
+      * 90+ Michigan DNR Public Hunting Lands (`MICHIGAN_PUBLIC_LANDS`) across
+        State Parks, State Recreation Areas, State Game/Wildlife Areas, and
+        State/National Forests with multi-county `countyIds` mappings and
+        county-wide fallback guarantees.
+      * County timezone helper (`getMichiganTimeZone`: `America/Chicago` for
+        Dickinson/Gogebic/Iron/Menominee, `America/Detroit` for the other 79).
+  [x] Open-Meteo Michigan private-location geocoding helper created at
+      `src/lib/geocodingService.ts` (`searchMichiganLocations()` supporting MI
+      ZIP codes and town names, `admin2` -> `countyId` matching with nearest-
+      county coordinate fallback).
+  [x] Core scoring engine updated at `src/lib/huntEngine.ts` (extended
+      `StandProfile` with `countyId`, `areaId`, `locationLabel`, `lat`, `lon`;
+      `getMichiganSeason(date, region = 'SLP')` supporting `UP`/`NLP`/`SLP`;
+      dynamic county-aware public land pressure messaging).
+  [x] Weather & solar forecast service updated at `src/lib/weatherService.ts`
+      (dynamic `stand.lat`/`stand.lon`, regional DNR rules, county-accurate
+      Eastern/Central Michigan time zones for Open-Meteo and `suncalc`).
+  [x] SSR-safe `localStorage` stand persistence created at
+      `src/lib/standStorage.ts` using React 19 `useSyncExternalStore`,
+      preloaded with 3 Livingston County default stands (`Pinckney State
+      Recreation Area`, `Gregory State Game Area`, `Howell Private Parcel`).
+  [x] Statewide stand manager modal updated at
+      `src/components/StandManagerModal.tsx` (Public Land vs. Private Land
+      toggle, filterable 83-county selector, DNR property picker with category
+      badges, Open-Meteo ZIP/Town search, manual GPS inputs, 8-point compass
+      Safe/Bad wind toggles, edit/delete/reset).
+  [x] Interactive client-side dashboard UI updated in `src/app/page.tsx` with
+      dynamic County + Region + Location Label banner, stand selector,
+      "Manage Stands / + New Stand" trigger, 10-day `DayForecast` cards, and
+      `SitCard` panels.
   [x] Root metadata updated in `src/app/layout.tsx` (`title`: "Livingston
       County Whitetail Predictor", `description`: "10-day whitetail deer
       movement and stand forecast for Livingston County, Michigan").
@@ -80,19 +108,18 @@ Completed:
   [x] `changelog.txt` and `agentreference.txt` updated to reflect current state.
 
 Potential Next Enhancements for Gemini Agent:
-  [ ] Add custom stand creation/editing persisted in `localStorage` so users
-      can define their own stands and safe/bad wind directions.
   [ ] Add best-sit summary banner / prime-window filter or interactive wind
-      compass visualization.
-  [ ] Add automated unit tests for `src/lib/huntEngine.ts` (season dates, rut
-      phases, cold front scoring, blown-wind penalties).
+      compass visualization on each `SitCard`.
+  [ ] Add automated unit tests for `src/lib/huntEngine.ts`,
+      `src/lib/michiganLands.ts`, and `src/lib/geocodingService.ts`.
+  [ ] Add interactive map preview or scent-cone overlay using stand coordinates.
 
 
 5. CORE ENGINE REFERENCE (`src/lib/huntEngine.ts`)
 --------------------------------------------------------------------------------
 Exported Types:
   - `LandType`: `'public' | 'private'`
-  - `StandProfile`: `{ id, name, landType, safeWindDirections: number[], badWindDirections: number[] }`
+  - `StandProfile`: `{ id, name, countyId, areaId, locationLabel, lat, lon, landType, safeWindDirections: number[], badWindDirections: number[] }`
   - `SitForecast`: Morning/Evening scored forecast with weather metrics,
     `windStatus` (`'Ideal' | 'Acceptable' | 'Blown'`), `rating`
     (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`), `score` (0-100), and
@@ -103,13 +130,16 @@ Exported Types:
 Exported Constants & Functions:
   - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
   - `degreesToCardinal(deg)`: Maps 0-360 degrees to 16-point compass string.
-  - `getMichiganSeason(date)`: 2026-2027 Michigan DNR Lower Peninsula rules:
+  - `getMichiganSeason(date, region = 'SLP')`: 2026-2027 Michigan DNR rules
+    (`region: 'UP' | 'NLP' | 'SLP'`):
       * Oct 1 - Nov 14: Early Archery
       * Nov 15 - Nov 30: Regular Firearm
-      * Dec 1 - Dec 3: Late Archery
-      * Dec 4 - Dec 6: December Firearm & Late Archery
-      * Dec 7 - Dec 31: Late Antlerless Firearm & Late Archery
-      * Jan 1: Closing Day (Late Archery & Antlerless)
+      * NLP/SLP Dec 1 - Dec 3: Late Archery
+      * NLP/SLP Dec 4 - Dec 6: December Firearm & Late Archery
+      * NLP/SLP Dec 7 - Dec 31: Late Antlerless Firearm & Late Archery
+      * NLP/SLP Jan 1: Closing Day (Late Archery & Antlerless)
+      * UP Dec 4 - Dec 13: UP Muzzleloading & Late Archery (No Crossbow)
+      * UP Dec 1 - Dec 3, Dec 14 - Jan 1: UP Late Archery (Bow only)
       * Jan 2 - Sep 30: Closed / Off-Season
   - `getRutPhase(date)`: Returns rut phase name and base points (12 to 30).
   - `calculateSitScore(params)`: Computes 0-100 sit score using:
@@ -119,31 +149,39 @@ Exported Constants & Functions:
       4. Wind speed & stand direction alignment (up to 15 pts; -30 penalty
          if within 30 deg of a `badWindDirections` entry)
       5. Hunting pressure by day of week, opening day, and public/private land
-         (up to 15 pts)
+         (up to 15 pts; dynamic county label in weekend public land reason)
       6. Snow cover (+8 in Dec if >= 2") and precipitation (-18 if > 2.5mm,
          +4 for light mist/flurries <= 1.0mm)
     Ratings: Prime (>=78), Good (>=60), Fair (>=40), Poor (<40), Closed (0).
 
 
-6. WEATHER & SOLAR SERVICE REFERENCE (`src/lib/weatherService.ts`)
+6. WEATHER, GEOCODING & LOCATION SERVICES
 --------------------------------------------------------------------------------
-Exported Function:
+`src/lib/weatherService.ts`:
   - `fetch10DayHuntForecast(stand: StandProfile): Promise<DayForecast[]>`
-
-Implementation Details:
-  - Fetches Open-Meteo `/v1/forecast` for `LIVINGSTON_COORDS` (`America/Detroit`,
-    `temperature_unit=fahrenheit`, `wind_speed_unit=mph`, `past_days=1`,
-    `forecast_days=10`).
-  - Hourly fields requested: `temperature_2m`, `precipitation_probability`,
-    `precipitation`, `snow_depth`, `surface_pressure`, `wind_speed_10m`,
-    `wind_direction_10m`.
-  - Iterates `dayIdx = 1..10` (index `0` provides prior-day hours for 24h
-    temperature deltas).
-  - Solar windows via `SunCalc.getTimes()` (null-safe fallbacks):
+  - Fetches Open-Meteo `/v1/forecast` using `stand.lat`/`stand.lon` (falling
+    back to `LIVINGSTON_COORDS`), county-accurate timezone (`America/Detroit`
+    or `America/Chicago`), Fahrenheit, mph, `past_days=1`, `forecast_days=10`.
+  - Solar windows via `SunCalc.getTimes(dateObj, lat, lon)` (null-safe):
       * Morning sit: sunrise - 30 min to sunrise + 180 min (sampled at ~8:00 AM)
       * Evening sit: sunset - 150 min to sunset + 30 min (sampled at ~5:00 PM)
+  - Resolves `UP`/`NLP`/`SLP` region from `stand.countyId` for `getMichiganSeason()`.
   - Unit conversions: hPa -> inHg (`* 0.02953`), meters -> inches (`* 39.3701`).
-  - Returns 10 `DayForecast` objects ready for UI rendering.
+
+`src/lib/geocodingService.ts`:
+  - `searchMichiganLocations(query: string): Promise<MichiganGeocodeResult[]>`
+  - Calls Open-Meteo `https://geocoding-api.open-meteo.com/v1/search` with
+    `count=10&language=en&format=json`, filtering to `country_code === 'US'`
+    and `admin1 === 'Michigan'`.
+  - Matches `admin2` to `MICHIGAN_COUNTIES` via `findCountyByAdmin2()` with a
+    nearest-county fallback when `admin2` is absent.
+
+`src/lib/michiganLands.ts`:
+  - `MICHIGAN_COUNTIES` (all 83 counties) & `MICHIGAN_PUBLIC_LANDS` (90+ DNR
+    tracts with multi-county `countyIds` arrays).
+  - Helpers: `getCountyById`, `formatCountyName`, `findCountyByAdmin2`,
+    `getPublicLandById`, `getPublicLandsForCounty`, `getMichiganTimeZone`,
+    `resolveStandLocation`.
 
 
 7. FILE MAP
@@ -155,9 +193,13 @@ Implementation Details:
 - `AGENTS.md`                           : Next.js 16 agent instructions
 - `changelog.txt`                       : Chronological project changelog
 - `agentreference.txt`                  : This agent handoff/reference document
-- `src/lib/huntEngine.ts`               : Implemented whitetail scoring engine
-- `src/lib/weatherService.ts`           : Open-Meteo + SunCalc 10-day forecast loader
-- `src/app/layout.tsx`                  : Root App Router layout
+- `src/lib/michiganLands.ts`            : All 83 MI counties & DNR public lands dataset
+- `src/lib/geocodingService.ts`         : Open-Meteo Michigan ZIP/town geocoding helper
+- `src/lib/huntEngine.ts`               : Whitetail scoring engine & UP/NLP/SLP DNR rules
+- `src/lib/weatherService.ts`           : Dynamic Open-Meteo + SunCalc forecast loader
+- `src/lib/standStorage.ts`             : SSR-safe `localStorage` stand persistence hook
+- `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
+- `src/app/layout.tsx`                  : Root App Router layout & metadata
 - `src/app/globals.css`                 : Global Tailwind CSS styles
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
 

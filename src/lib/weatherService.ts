@@ -8,6 +8,7 @@ import {
   getRutPhase,
   calculateSitScore,
 } from './huntEngine';
+import { getCountyById, getMichiganTimeZone, MichiganRegion } from './michiganLands';
 
 interface OpenMeteoHourly {
   time: string[];
@@ -20,25 +21,32 @@ interface OpenMeteoHourly {
   wind_direction_10m: number[];
 }
 
-function formatTime(date: Date): string {
+function formatTime(date: Date, timeZone: string): string {
   return date.toLocaleTimeString('en-US', {
     hour: 'numeric',
     minute: '2-digit',
-    timeZone: 'America/Detroit',
+    timeZone,
   });
 }
 
 export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayForecast[]> {
+  const lat = Number.isFinite(stand.lat) ? stand.lat : LIVINGSTON_COORDS.lat;
+  const lon = Number.isFinite(stand.lon) ? stand.lon : LIVINGSTON_COORDS.lon;
+  const county = getCountyById(stand.countyId);
+  const region: MichiganRegion = county?.region ?? 'SLP';
+  const timeZone = getMichiganTimeZone(stand.countyId);
+  const fallbackOffset = timeZone === 'America/Chicago' ? '-06:00' : '-05:00';
+
   const url = new URL('https://api.open-meteo.com/v1/forecast');
-  url.searchParams.set('latitude', LIVINGSTON_COORDS.lat.toString());
-  url.searchParams.set('longitude', LIVINGSTON_COORDS.lon.toString());
+  url.searchParams.set('latitude', lat.toString());
+  url.searchParams.set('longitude', lon.toString());
   url.searchParams.set(
     'hourly',
     'temperature_2m,precipitation_probability,precipitation,snow_depth,surface_pressure,wind_speed_10m,wind_direction_10m'
   );
   url.searchParams.set('temperature_unit', 'fahrenheit');
   url.searchParams.set('wind_speed_unit', 'mph');
-  url.searchParams.set('timezone', 'America/Detroit');
+  url.searchParams.set('timezone', timeZone);
   url.searchParams.set('past_days', '1');
   url.searchParams.set('forecast_days', '10');
 
@@ -56,11 +64,11 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
   for (let dayIdx = 1; dayIdx <= 10; dayIdx++) {
     const baseHourIdx = dayIdx * 24;
     const dateStr = hourly.time[baseHourIdx].split('T')[0];
-    const dateObj = new Date(`${dateStr}T12:00:00-05:00`);
+    const dateObj = new Date(`${dateStr}T12:00:00${fallbackOffset}`);
 
-    const sunTimes = SunCalc.getTimes(dateObj, LIVINGSTON_COORDS.lat, LIVINGSTON_COORDS.lon);
-    const sunrise = sunTimes.sunrise ?? new Date(`${dateStr}T07:30:00-05:00`);
-    const sunset = sunTimes.sunset ?? new Date(`${dateStr}T17:30:00-05:00`);
+    const sunTimes = SunCalc.getTimes(dateObj, lat, lon);
+    const sunrise = sunTimes.sunrise ?? new Date(`${dateStr}T07:30:00${fallbackOffset}`);
+    const sunset = sunTimes.sunset ?? new Date(`${dateStr}T17:30:00${fallbackOffset}`);
 
     const morningStart = new Date(sunrise.getTime() - 30 * 60000);
     const morningEnd = new Date(sunrise.getTime() + 180 * 60000);
@@ -83,8 +91,8 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
     const morning = calculateSitScore({
       date: dateObj,
       period: 'Morning',
-      startTime: formatTime(morningStart),
-      endTime: formatTime(morningEnd),
+      startTime: formatTime(morningStart, timeZone),
+      endTime: formatTime(morningEnd, timeZone),
       tempF: hourly.temperature_2m[amIdx],
       tempDelta24h: hourly.temperature_2m[amIdx] - hourly.temperature_2m[amPrevDayIdx],
       pressureInHg: hpaToInHg(hourly.surface_pressure[amIdx]),
@@ -101,8 +109,8 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
     const evening = calculateSitScore({
       date: dateObj,
       period: 'Evening',
-      startTime: formatTime(eveningStart),
-      endTime: formatTime(eveningEnd),
+      startTime: formatTime(eveningStart, timeZone),
+      endTime: formatTime(eveningEnd, timeZone),
       tempF: hourly.temperature_2m[pmIdx],
       tempDelta24h: hourly.temperature_2m[pmIdx] - hourly.temperature_2m[pmPrevDayIdx],
       pressureInHg: hpaToInHg(hourly.surface_pressure[pmIdx]),
@@ -122,12 +130,12 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
         weekday: 'short',
         month: 'short',
         day: 'numeric',
-        timeZone: 'America/Detroit',
+        timeZone,
       }),
-      seasonStatus: getMichiganSeason(dateObj),
+      seasonStatus: getMichiganSeason(dateObj, region),
       rutPhase: getRutPhase(dateObj).name,
-      sunrise: formatTime(sunrise),
-      sunset: formatTime(sunset),
+      sunrise: formatTime(sunrise, timeZone),
+      sunset: formatTime(sunset, timeZone),
       morning,
       evening,
     });

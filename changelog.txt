@@ -117,3 +117,121 @@ Verification:
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — compiled cleanly with Next.js 16.4.6 (Turbopack) and
   prerendered `/` and `/_not-found` with zero errors.
+
+[2026-11-28] Michigan Counties, DNR Public Hunting Lands & Custom Stand Manager
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/lib/michiganLands.ts
+  - Created Michigan deer hunting county & DNR public land dataset
+    (`MICHIGAN_COUNTIES`) sorted alphabetically across 13 counties: Alcona,
+    Allegan, Barry, Crawford, Ingham, Jackson, Livingston (Pinckney SRA,
+    Brighton SRA, Island Lake SRA, Gregory SGA, Oak Grove SGA, Hillcrest SGA,
+    Private Land), Marquette (UP), Oakland, Roscommon, Shiawassee, Tuscola,
+    and Washtenaw.
+  - Exported `MichiganZone`, `AreaCategory`, `PublicLandArea`, `MichiganCounty`,
+    `DEFAULT_COUNTY_ID`, `getCountyById()`, `getAreasByCounty()`,
+    `getAreaById()`, and `resolveStandLocation()`.
+- src/lib/standStorage.ts
+  - Added SSR/hydration-safe `localStorage` persistence for stand profiles and
+    selected stand ID using React 19 `useSyncExternalStore` (`usePersistedStands`,
+    `saveStands`, `saveSelectedStandId`, `resetDefaultStands`), preloaded with
+    4 Livingston County default stands.
+- src/components/StandManagerModal.tsx
+  - Built interactive stand manager modal supporting creating, editing,
+    deleting, selecting, and resetting stand profiles.
+  - Includes cascading Michigan County -> DNR Public Land / Area dropdowns,
+    GPS coordinate & LP/UP zone display, automatic Public/Private land type
+    selection with manual override, and interactive 8-point compass toggle
+    buttons (N, NE, E, SE, S, SW, W, NW) for Safe and Bad wind directions.
+
+Modified Files:
+- src/lib/huntEngine.ts
+  - Extended `StandProfile` with `countyId`, `areaId`, `lat`, and `lon`.
+  - Updated `getMichiganSeason(date, zone?)` to support Upper Peninsula (`UP`)
+    vs. Lower Peninsula (`LP`) 2026-2027 DNR season rules (including UP
+    muzzleloading Dec 4-13 and UP late archery crossbow restrictions).
+  - Updated `calculateSitScore()` to resolve the active county/zone and emit
+    dynamic county-specific public land pressure messages instead of hardcoded
+    Livingston County text.
+- src/lib/weatherService.ts
+  - Updated `fetch10DayHuntForecast()` to query Open-Meteo and calculate
+    `SunCalc.getTimes()` using `stand.lat` and `stand.lon` (with fallback to
+    `LIVINGSTON_COORDS`) and pass the county's `LP`/`UP` zone to
+    `getMichiganSeason()`.
+- src/app/page.tsx
+  - Updated header subtitle to dynamically display active County & DNR Area
+    name, property category, GPS coordinates, Public/Private badge, and
+    Safe/Bad wind summary.
+  - Wired `usePersistedStands()`, "+ Manage / Add Stand" button, and
+    `StandManagerModal`; keyed forecast fetches by full stand configuration so
+    edits immediately refresh predictions.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-28] Full Statewide Michigan Expansion (All 83 Counties, DNR Lands & ZIP/Town Private Geocoding)
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/lib/geocodingService.ts
+  - Added Open-Meteo Geocoding API helper (`searchMichiganLocations()`) using
+    `https://geocoding-api.open-meteo.com/v1/search` filtered to US Michigan
+    results (`country_code === 'US' && admin1 === 'Michigan'`).
+  - Supports searching by 5-digit Michigan ZIP code or city/town name,
+    matching `admin2` to `MICHIGAN_COUNTIES` via `findCountyByAdmin2()` with a
+    nearest-county GPS fallback so county & DNR region stay synchronized.
+
+Modified Files:
+- src/lib/michiganLands.ts
+  - Expanded `MICHIGAN_COUNTIES` to cover all 83 Michigan counties sorted
+    alphabetically with `id`, `name`, `region` (`'UP'` 15 counties | `'NLP'`
+    33 counties | `'SLP'` 35 counties), and county center `lat`/`lon`.
+  - Replaced county-nested areas with statewide `MICHIGAN_PUBLIC_LANDS`
+    covering 90+ Michigan DNR State Parks, State Recreation Areas, State Game/
+    Wildlife Areas, and State/National Forests with multi-county `countyIds`
+    mappings and county-wide public land fallback guarantees.
+  - Added `PRIVATE_CUSTOM_AREA_ID`, `getMichiganTimeZone()` (`America/Chicago`
+    for Dickinson, Gogebic, Iron, Menominee; `America/Detroit` for all other
+    79 counties), `formatCountyName()`, `findCountyByAdmin2()`,
+    `getPublicLandById()`, and `getPublicLandsForCounty()`.
+- src/lib/huntEngine.ts
+  - Extended `StandProfile` with `locationLabel: string` alongside `countyId`,
+    `areaId`, `lat`, and `lon`.
+  - Updated `getMichiganSeason(date, region = 'SLP')` to accept
+    `'UP' | 'NLP' | 'SLP'` for statewide Michigan DNR rules (UP Dec 4-13
+    Muzzleloading & Bow-only Late Archery vs. LP Dec 4-6 Firearm & Dec 7-Jan 1
+    Late Antlerless).
+  - Updated `calculateSitScore()` to format dynamic county names via
+    `formatCountyName()`.
+- src/lib/weatherService.ts
+  - Updated `fetch10DayHuntForecast()` to resolve regional DNR rules (`UP`/
+    `NLP`/`SLP`), Michigan county time zones (`America/Detroit` vs.
+    `America/Chicago`), and stand-specific `lat`/`lon` for Open-Meteo and
+    `SunCalc.getTimes()`.
+- src/lib/standStorage.ts
+  - Updated `DEFAULT_STANDS` to 3 Livingston County presets (`Pinckney State
+    Recreation Area`, `Gregory State Game Area`, `Howell Private Parcel`) with
+    `locationLabel` and backward-compatible `localStorage` normalization.
+- src/components/StandManagerModal.tsx
+  - Upgraded to Statewide Michigan Stand & Location Manager with Public Land
+    vs. Private Land toggle:
+    * Public Land: filterable 83-county selector (`UP`/`NLP`/`SLP`) +
+      cascading State Park / Recreation Area / State Game Area / Forest picker
+      with category badges and auto-filled GPS coordinates.
+    * Private Land: Open-Meteo ZIP/Town search with selectable results,
+      editable Location Label, County DNR region override, and manual
+      Latitude/Longitude inputs.
+    * Interactive 8-point compass toggle buttons for Safe and Bad wind
+      directions, plus full Edit, Delete, and Reset Defaults support.
+- src/app/page.tsx
+  - Updated header banner to dynamically display `{County}, Michigan ({Region})
+    • {Location Label} • 10-Day Whitetail Forecast` and `"Manage Stands / + New
+    Stand"` modal trigger.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

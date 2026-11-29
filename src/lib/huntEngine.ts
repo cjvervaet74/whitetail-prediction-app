@@ -1,10 +1,16 @@
 // src/lib/huntEngine.ts
+import { formatCountyName, getCountyById, MichiganRegion } from './michiganLands';
 
 export type LandType = 'public' | 'private';
 
 export interface StandProfile {
   id: string;
   name: string;
+  countyId: string;
+  areaId: string;
+  locationLabel: string;
+  lat: number;
+  lon: number;
   landType: LandType;
   /** Safe wind directions in degrees (e.g., [270, 315] for W and NW) */
   safeWindDirections: number[];
@@ -64,10 +70,13 @@ function angularDifference(a: number, b: number): number {
 }
 
 /**
- * 2026-2027 Michigan DNR Season Rules (Lower Peninsula / Livingston County)
+ * 2026-2027 Michigan DNR Season Rules (statewide: UP, NLP, and SLP)
  * Note: All deer seasons close Jan 1 under 2026-2027 rules.
  */
-export function getMichiganSeason(date: Date): { isOpen: boolean; seasonName: string; weaponType: string } {
+export function getMichiganSeason(
+  date: Date,
+  region: MichiganRegion = 'SLP'
+): { isOpen: boolean; seasonName: string; weaponType: string } {
   const month = date.getMonth() + 1; // 1-12
   const day = date.getDate();
 
@@ -89,7 +98,32 @@ export function getMichiganSeason(date: Date): { isOpen: boolean; seasonName: st
     return { isOpen: true, seasonName: 'Regular Firearm', weaponType: 'All Legal Firearms' };
   }
 
-  // December 1 - January 1 (Overlapping Late Archery + Dec Firearm + Late Antlerless)
+  // Upper Peninsula December 1 - January 1 rules (Muzzleloading Dec 4-13 + Late Archery, no UP Late Antlerless Firearm)
+  if (region === 'UP') {
+    if (month === 12) {
+      if (day >= 4 && day <= 13) {
+        return {
+          isOpen: true,
+          seasonName: 'UP Muzzleloading & Late Archery',
+          weaponType: 'Muzzleloader / Bow (No Crossbow)',
+        };
+      }
+      return {
+        isOpen: true,
+        seasonName: 'UP Late Archery',
+        weaponType: 'Bow (No Crossbow)',
+      };
+    }
+    if (month === 1 && day === 1) {
+      return {
+        isOpen: true,
+        seasonName: 'Closing Day (UP Late Archery)',
+        weaponType: 'Bow (No Crossbow)',
+      };
+    }
+  }
+
+  // Lower Peninsula (NLP & SLP) December 1 - January 1 (Overlapping Late Archery + Dec Firearm + Late Antlerless)
   if (month === 12) {
     if (day >= 4 && day <= 6) {
       return {
@@ -154,7 +188,9 @@ export function calculateSitScore(params: {
   snowDepthInches: number;
   stand: StandProfile;
 }): SitForecast {
-  const season = getMichiganSeason(params.date);
+  const county = getCountyById(params.stand.countyId);
+  const region: MichiganRegion = county?.region ?? 'SLP';
+  const season = getMichiganSeason(params.date, region);
   const windCardinal = degreesToCardinal(params.windDirDegrees);
 
   let pressureTrend: 'Rising' | 'Falling' | 'Steady' = 'Steady';
@@ -273,7 +309,8 @@ export function calculateSitScore(params: {
   } else if (dayOfWeek === 0 || dayOfWeek === 6) {
     score += params.stand.landType === 'public' ? 3 : 8;
     if (params.stand.landType === 'public') {
-      reasons.push(`Weekend pressure on Livingston County public land pushes mature bucks nocturnal.`);
+      const locationLabel = county ? `${formatCountyName(county)} public land` : 'public land';
+      reasons.push(`Weekend pressure on ${locationLabel} pushes mature bucks nocturnal.`);
     }
   } else {
     score += 10;
