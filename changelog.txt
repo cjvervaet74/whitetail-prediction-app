@@ -823,3 +823,36 @@ Verification:
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors and zero warnings (Next.js
   16.4.6 Turbopack; `/admin` and all `/api/admin/*` routes built cleanly).
+
+
+[2026-11-29] Unified PWA Icon & Browser Favicon Update
+--------------------------------------------------------------------------------
+
+Removed Files:
+- src/app/favicon.ico
+  - Removed the default Next.js starter triangle placeholder so it no longer
+    overrides the custom MI Whitetails PWA icon in browser tabs.
+
+Added Files:
+- public/favicon.ico
+  - Generated a valid binary `.ico` fallback embedding the exact
+    `public/icon-192.png` PWA artwork for browsers that automatically request
+    `/favicon.ico`.
+
+Modified Files:
+- src/app/layout.tsx
+  - Updated `metadata.icons` to unify `icon` (`/icon-192.png` &
+    `/icon-512.png`), `shortcut: '/icon-192.png'`, and `apple: '/icon-192.png'`
+    matching `src/app/manifest.ts`.
+- public/sw.js
+  - Bumped cache versions (`whitetail-shell-v4`, `whitetail-data-v3`) and added
+    `/favicon.ico` to `APP_SHELL_URLS` so returning visitors and installed PWAs
+    refresh their cached favicon and icons cleanly.
+- agentreference.txt
+  - Updated root metadata/PWA notes and File Map with `public/favicon.ico` and
+    unified icon configuration.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

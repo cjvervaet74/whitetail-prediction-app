@@ -1,10 +1,11 @@
 // public/sw.js
-const SHELL_CACHE = 'whitetail-shell-v3';
-const DATA_CACHE = 'whitetail-data-v2';
+const SHELL_CACHE = 'whitetail-shell-v4';
+const DATA_CACHE = 'whitetail-data-v3';
 
 const APP_SHELL_URLS = [
   '/',
   '/manifest.webmanifest',
+  '/favicon.ico',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',
