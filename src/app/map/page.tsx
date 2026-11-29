@@ -16,6 +16,7 @@ import {
   Sunset,
   X,
   MapPin,
+  MapPinPlus,
   Thermometer,
   Wind,
   Gauge,
@@ -30,8 +31,24 @@ import {
   Moon,
   Mountain,
   Satellite,
+  Trees,
+  Home,
 } from 'lucide-react';
-import { LIVINGSTON_COORDS, SitForecast, StandProfile } from '@/lib/huntEngine';
+import {
+  LIVINGSTON_COORDS,
+  LandType,
+  SitForecast,
+  StandProfile,
+  degreesToCardinal,
+} from '@/lib/huntEngine';
+import {
+  MICHIGAN_COUNTIES,
+  PRIVATE_CUSTOM_AREA_ID,
+  findNearbyPublicLand,
+  findNearestMichiganCounty,
+  formatCountyName,
+  getCountyById,
+} from '@/lib/michiganLands';
 import {
   MapDayOption,
   MapScoredPin,
@@ -52,6 +69,17 @@ const HuntMapCanvas = dynamic(() => import('@/components/HuntMapCanvas'), {
     </div>
   ),
 });
+
+const COMPASS_POINTS: Array<{ label: string; deg: number }> = [
+  { label: 'N', deg: 0 },
+  { label: 'NE', deg: 45 },
+  { label: 'E', deg: 90 },
+  { label: 'SE', deg: 135 },
+  { label: 'S', deg: 180 },
+  { label: 'SW', deg: 225 },
+  { label: 'W', deg: 270 },
+  { label: 'NW', deg: 315 },
+];
 
 function getBadgeStyle(rating: SitForecast['rating']): string {
   switch (rating) {
@@ -91,12 +119,29 @@ function getServerDayOptionsSnapshot(): MapDayOption[] {
   return STATIC_DAY_OPTIONS;
 }
 
-function createSavedStandId(areaId: string): string {
+function createSavedStandId(prefix: string): string {
+  const clean = prefix
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 28);
   const suffix =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID().slice(0, 6)
       : 'pin';
-  return `map-${areaId}-${suffix}`;
+  return `map-${clean || 'custom'}-${suffix}`;
+}
+
+interface DroppedPinFormState {
+  name: string;
+  userEditedName: boolean;
+  countyId: string;
+  landType: LandType;
+  nearbyAreaId: string | null;
+  nearbyAreaName: string | null;
+  nearbyDistanceMiles: number | null;
+  safeWindDirections: number[];
+  badWindDirections: number[];
 }
 
 export default function MichiganHuntMapPage() {
@@ -133,6 +178,13 @@ export default function MichiganHuntMapPage() {
     nonce: number;
   } | null>(null);
   const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
+
+  // Drop Custom Pin placement state
+  const [isPlacingPin, setIsPlacingPin] = useState<boolean>(false);
+  const [droppedPin, setDroppedPin] = useState<{ lat: number; lon: number } | null>(null);
+  const [droppedForm, setDroppedForm] = useState<DroppedPinFormState | null>(null);
+  const [savingDroppedPin, setSavingDroppedPin] = useState<boolean>(false);
+  const [droppedPinError, setDroppedPinError] = useState<string | null>(null);
 
   const hasAutoSelectedInitialRef = useRef<boolean>(false);
   const fetchCounterRef = useRef<number>(0);
@@ -227,6 +279,153 @@ export default function MichiganHuntMapPage() {
     setSavedNoticeId(null);
   }, []);
 
+  const handleTogglePlacePin = () => {
+    if (isPlacingPin) {
+      setIsPlacingPin(false);
+      setDroppedPin(null);
+      setDroppedForm(null);
+      setDroppedPinError(null);
+    } else {
+      setIsPlacingPin(true);
+      setSelectedPinId(null);
+      setDroppedPin(null);
+      setDroppedForm(null);
+      setDroppedPinError(null);
+    }
+  };
+
+  const handleMapClickForPin = useCallback((lat: number, lon: number) => {
+    const roundedLat = Number(lat.toFixed(4));
+    const roundedLon = Number(lon.toFixed(4));
+    const nearestCounty = findNearestMichiganCounty(roundedLat, roundedLon);
+    const nearbyPublic = findNearbyPublicLand(roundedLat, roundedLon, 1.5);
+
+    const suggestedName = nearbyPublic
+      ? `${nearbyPublic.area.name} Custom Spot`
+      : `Custom Stand - ${formatCountyName(nearestCounty)}`;
+
+    setSelectedPinId(null);
+    setDroppedPin({ lat: roundedLat, lon: roundedLon });
+    setDroppedPinError(null);
+    setDroppedForm((prev) => ({
+      name: prev?.userEditedName ? prev.name : suggestedName,
+      userEditedName: prev?.userEditedName ?? false,
+      countyId: nearestCounty.id,
+      landType: nearbyPublic ? 'public' : 'private',
+      nearbyAreaId: nearbyPublic?.area.id ?? null,
+      nearbyAreaName: nearbyPublic?.area.name ?? null,
+      nearbyDistanceMiles: nearbyPublic
+        ? Number(nearbyPublic.distanceMiles.toFixed(1))
+        : null,
+      safeWindDirections: prev?.safeWindDirections ?? [270, 315],
+      badWindDirections: prev?.badWindDirections ?? [90, 135],
+    }));
+  }, []);
+
+  const handleCancelDroppedPin = () => {
+    setIsPlacingPin(false);
+    setDroppedPin(null);
+    setDroppedForm(null);
+    setDroppedPinError(null);
+  };
+
+  const toggleDroppedSafeWind = (deg: number) => {
+    setDroppedForm((prev) => {
+      if (!prev) return prev;
+      const exists = prev.safeWindDirections.includes(deg);
+      return {
+        ...prev,
+        safeWindDirections: exists
+          ? prev.safeWindDirections.filter((d) => d !== deg)
+          : [...prev.safeWindDirections, deg],
+        badWindDirections: exists
+          ? prev.badWindDirections
+          : prev.badWindDirections.filter((d) => d !== deg),
+      };
+    });
+  };
+
+  const toggleDroppedBadWind = (deg: number) => {
+    setDroppedForm((prev) => {
+      if (!prev) return prev;
+      const exists = prev.badWindDirections.includes(deg);
+      return {
+        ...prev,
+        badWindDirections: exists
+          ? prev.badWindDirections.filter((d) => d !== deg)
+          : [...prev.badWindDirections, deg],
+        safeWindDirections: exists
+          ? prev.safeWindDirections
+          : prev.safeWindDirections.filter((d) => d !== deg),
+      };
+    });
+  };
+
+  const handleSaveDroppedPinStand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!droppedPin || !droppedForm) return;
+
+    const trimmedName = droppedForm.name.trim();
+    if (!trimmedName) {
+      setDroppedPinError('Please enter a name for your stand.');
+      return;
+    }
+
+    const county = getCountyById(droppedForm.countyId) ?? findNearestMichiganCounty(droppedPin.lat, droppedPin.lon);
+    const isPublicNearby =
+      droppedForm.landType === 'public' && droppedForm.nearbyAreaId && droppedForm.nearbyAreaName;
+
+    const locationLabel = isPublicNearby
+      ? `${droppedForm.nearbyAreaName} (Custom Pin)`
+      : `${droppedForm.landType === 'public' ? 'Public Land' : 'Private Land'} • ${formatCountyName(county)} (${droppedPin.lat.toFixed(3)}°N, ${Math.abs(droppedPin.lon).toFixed(3)}°W)`;
+
+    const newStand: StandProfile = {
+      id: createSavedStandId(trimmedName),
+      name: trimmedName,
+      countyId: county.id,
+      areaId: isPublicNearby ? droppedForm.nearbyAreaId! : PRIVATE_CUSTOM_AREA_ID,
+      locationLabel,
+      lat: droppedPin.lat,
+      lon: droppedPin.lon,
+      landType: droppedForm.landType,
+      safeWindDirections: droppedForm.safeWindDirections,
+      badWindDirections: droppedForm.badWindDirections,
+    };
+
+    setSavingDroppedPin(true);
+    setDroppedPinError(null);
+    const nextStands = [...stands, newStand];
+
+    try {
+      if (authUser) {
+        setCloudStands(nextStands);
+        setCloudActiveStandId(newStand.id);
+        const res = await fetch('/api/stands', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stands: nextStands, activeStandId: newStand.id }),
+        });
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          setMapError(errBody.error || 'Stand added locally, but cloud sync failed.');
+        }
+      } else {
+        setGuestStands(nextStands);
+        setGuestSelectedStandId(newStand.id);
+      }
+
+      setIsPlacingPin(false);
+      setDroppedPin(null);
+      setDroppedForm(null);
+      setLoadingPins(true);
+      setSelectedPinId(`stand:${newStand.id}`);
+    } catch {
+      setDroppedPinError('Unable to save stand right now. Please try again.');
+    } finally {
+      setSavingDroppedPin(false);
+    }
+  };
+
   const handleRecenter = () => {
     const lat = activeStand?.lat ?? LIVINGSTON_COORDS.lat;
     const lon = activeStand?.lon ?? LIVINGSTON_COORDS.lon;
@@ -237,7 +436,7 @@ export default function MichiganHuntMapPage() {
       nonce: (prev?.nonce ?? 0) + 1,
     }));
     const activePin = pins.find((p) => p.id === `stand:${activeStand?.id}`);
-    if (activePin) {
+    if (activePin && !isPlacingPin) {
       setSelectedPinId(activePin.id);
     }
   };
@@ -295,7 +494,7 @@ export default function MichiganHuntMapPage() {
     }
   };
 
-  const selectedPin = pins.find((p) => p.id === selectedPinId) ?? null;
+  const selectedPin = !droppedPin ? pins.find((p) => p.id === selectedPinId) ?? null : null;
   const initialCenter: [number, number] = [
     activeStand?.lat ?? LIVINGSTON_COORDS.lat,
     activeStand?.lon ?? LIVINGSTON_COORDS.lon,
@@ -311,6 +510,9 @@ export default function MichiganHuntMapPage() {
     selectedPin &&
     !selectedPin.isSavedStand &&
     stands.some((s) => s.areaId === selectedPin.areaId && s.countyId === selectedPin.countyId);
+
+  const droppedCounty =
+    droppedForm ? getCountyById(droppedForm.countyId) ?? MICHIGAN_COUNTIES[0] : null;
 
   return (
     <main className="flex-1 overflow-x-hidden bg-stone-950 text-stone-100 px-3.5 py-4 sm:p-6 pb-24">
@@ -360,7 +562,7 @@ export default function MichiganHuntMapPage() {
                   setLoadingPins(true);
                   setDayOffset(Number(e.target.value));
                 }}
-                className="min-h-[44px] flex-1 sm:max-w-[230px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                className="min-h-[44px] flex-1 sm:max-w-[215px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
               >
                 {dayOptions.map((opt) => (
                   <option key={opt.dayOffset} value={opt.dayOffset}>
@@ -370,7 +572,7 @@ export default function MichiganHuntMapPage() {
               </select>
             </div>
 
-            {/* Recenter & 3-Way Basemap Layer Switcher */}
+            {/* 3-Way Basemap Switcher + Drop Pin + Recenter */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
               <div
                 role="group"
@@ -415,14 +617,38 @@ export default function MichiganHuntMapPage() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={handleRecenter}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors whitespace-nowrap"
-              >
-                <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Recenter</span>
-              </button>
+              <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleTogglePlacePin}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                    isPlacingPin
+                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-400 text-white shadow-sm'
+                      : 'bg-amber-600 hover:bg-amber-500 border-amber-400/70 text-white shadow-sm'
+                  }`}
+                >
+                  {isPlacingPin ? (
+                    <>
+                      <X className="w-4 h-4 shrink-0" />
+                      <span>Cancel Pin</span>
+                    </>
+                  ) : (
+                    <>
+                      <MapPinPlus className="w-4 h-4 shrink-0" />
+                      <span>Drop Pin</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleRecenter}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-stone-950 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <LocateFixed className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Recenter</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -466,13 +692,36 @@ export default function MichiganHuntMapPage() {
           </div>
         </section>
 
+        {/* Drop Pin Instruction Banner */}
+        {isPlacingPin && (
+          <div className="rounded-xl border border-cyan-500/60 bg-cyan-950/40 px-4 py-2.5 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MapPinPlus className="w-4 h-4 text-cyan-300 shrink-0" />
+              <span className="leading-snug">
+                {droppedPin
+                  ? 'Pin placed! Drag the glowing marker on the map to fine-tune your exact tree line or ridge, then save below.'
+                  : 'Tap anywhere on the map (or switch to Satellite View) to place your stand pin.'}
+              </span>
+            </div>
+            {tileStyle !== 'satellite' && (
+              <button
+                type="button"
+                onClick={() => setTileStyle('satellite')}
+                className="text-xs font-semibold text-amber-300 hover:text-amber-200 underline shrink-0"
+              >
+                Switch to Satellite View
+              </button>
+            )}
+          </div>
+        )}
+
         {mapError && (
           <div className="rounded-lg border border-rose-500/70 bg-rose-950/50 px-3.5 py-2.5 text-xs text-rose-200">
             {mapError}
           </div>
         )}
 
-        {/* Map Canvas + Floating Desktop / Bottom-Sheet Mobile Location Detail Drawer */}
+        {/* Map Canvas + Floating Desktop / Bottom-Sheet Mobile Drawers */}
         <div className="relative w-full h-[64dvh] sm:h-[70dvh] min-h-[430px] max-h-[760px] rounded-xl border border-stone-800 overflow-hidden bg-stone-900 shadow-2xl">
           <HuntMapCanvas
             initialCenter={initialCenter}
@@ -481,9 +730,252 @@ export default function MichiganHuntMapPage() {
             selectedPinId={selectedPinId}
             tileStyle={tileStyle}
             recenterTarget={recenterTarget}
+            isPlacingPin={isPlacingPin}
+            droppedPin={droppedPin}
             onBoundsChange={handleBoundsChange}
             onSelectPin={handleSelectPin}
+            onMapClickForPin={handleMapClickForPin}
           />
+
+          {/* Save Dropped Pin as Custom Stand Drawer / Sheet */}
+          {droppedPin && droppedForm && droppedCounty && (
+            <aside
+              aria-label="Save Custom Stand Pin"
+              className="fixed bottom-0 inset-x-0 z-[1000] md:absolute md:bottom-4 md:right-4 md:left-auto md:w-[430px] max-h-[78dvh] md:max-h-[calc(100%-2rem)] bg-stone-950/95 backdrop-blur-md border-t md:border border-cyan-600/60 rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-stone-800 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-cyan-300 text-xs font-bold uppercase tracking-wider">
+                    <MapPinPlus className="w-4 h-4 shrink-0" />
+                    <span>Save Custom Map Pin as Stand</span>
+                  </div>
+                  <p className="text-[11px] font-mono text-stone-300 mt-1 flex items-center gap-1">
+                    <MapPin className="w-3 h-3 text-amber-400 shrink-0" />
+                    {droppedPin.lat.toFixed(4)}° N, {Math.abs(droppedPin.lon).toFixed(4)}° W
+                    <span className="text-stone-500 font-sans ml-1">(drag pin to adjust)</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelDroppedPin}
+                  aria-label="Cancel custom pin"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => void handleSaveDroppedPinStand(e)}
+                className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 text-xs"
+              >
+                {droppedPinError && (
+                  <div className="rounded-lg border border-rose-500/70 bg-rose-950/60 px-3 py-2 text-rose-200">
+                    {droppedPinError}
+                  </div>
+                )}
+
+                {/* Auto-Detected County & DNR Zone Badge */}
+                <div className="rounded-lg bg-stone-900 border border-stone-800 px-3 py-2 flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-emerald-300 font-semibold">
+                    {formatCountyName(droppedCounty)} • {droppedCounty.region} • DNR Zone{' '}
+                    {droppedCounty.dnrTimeZone}
+                    {droppedCounty.isCentralTime ? ' (CT)' : ' (ET)'}
+                  </span>
+                  {droppedForm.nearbyAreaName && (
+                    <span className="text-[11px] text-sky-300">
+                      Near {droppedForm.nearbyAreaName} ({droppedForm.nearbyDistanceMiles} mi)
+                    </span>
+                  )}
+                </div>
+
+                {/* Stand Name */}
+                <div>
+                  <label
+                    htmlFor="dropped-stand-name"
+                    className="block text-xs font-medium text-stone-300 mb-1"
+                  >
+                    Stand / Blind Name
+                  </label>
+                  <input
+                    id="dropped-stand-name"
+                    type="text"
+                    value={droppedForm.name}
+                    onChange={(e) =>
+                      setDroppedForm((prev) =>
+                        prev
+                          ? { ...prev, name: e.target.value, userEditedName: true }
+                          : prev
+                      )
+                    }
+                    placeholder="e.g., North Oak Ridge Pinch Point"
+                    className="w-full min-h-[44px] bg-stone-900 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                {/* County Override Dropdown */}
+                <div>
+                  <label
+                    htmlFor="dropped-county-select"
+                    className="block text-xs font-medium text-stone-300 mb-1"
+                  >
+                    Michigan County (Auto-Detected; Border Override)
+                  </label>
+                  <select
+                    id="dropped-county-select"
+                    value={droppedForm.countyId}
+                    onChange={(e) =>
+                      setDroppedForm((prev) =>
+                        prev ? { ...prev, countyId: e.target.value } : prev
+                      )
+                    }
+                    className="w-full min-h-[44px] bg-stone-900 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                  >
+                    {MICHIGAN_COUNTIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {formatCountyName(c)} ({c.region} • DNR Zone {c.dnrTimeZone})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Land Type Toggle */}
+                <div>
+                  <span className="block text-xs font-medium text-stone-300 mb-1">
+                    Land Type {droppedForm.nearbyAreaName ? '(Auto-suggested: Public)' : '(Auto-suggested: Private)'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDroppedForm((prev) =>
+                          prev ? { ...prev, landType: 'private' } : prev
+                        )
+                      }
+                      className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                        droppedForm.landType === 'private'
+                          ? 'bg-amber-950/80 border-amber-500 text-amber-200'
+                          : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700'
+                      }`}
+                    >
+                      <Home className="w-3.5 h-3.5 shrink-0" />
+                      Private Land
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDroppedForm((prev) =>
+                          prev ? { ...prev, landType: 'public' } : prev
+                        )
+                      }
+                      className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                        droppedForm.landType === 'public'
+                          ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200'
+                          : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700'
+                      }`}
+                    >
+                      <Trees className="w-3.5 h-3.5 shrink-0" />
+                      Public Land
+                    </button>
+                  </div>
+                </div>
+
+                {/* Safe Winds */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-medium text-emerald-300">
+                      Safe Wind Directions
+                    </span>
+                    <span className="text-[11px] text-stone-400">
+                      {droppedForm.safeWindDirections.length > 0
+                        ? droppedForm.safeWindDirections.map(degreesToCardinal).join(', ')
+                        : 'None'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                    {COMPASS_POINTS.map((pt) => {
+                      const active = droppedForm.safeWindDirections.includes(pt.deg);
+                      return (
+                        <button
+                          key={`drop-safe-${pt.label}`}
+                          type="button"
+                          onClick={() => toggleDroppedSafeWind(pt.deg)}
+                          className={`min-h-[44px] rounded-lg border text-xs font-bold transition-colors ${
+                            active
+                              ? 'bg-emerald-600 border-emerald-400 text-white'
+                              : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-600'
+                          }`}
+                        >
+                          {pt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Bad Winds */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-medium text-rose-300">
+                      Bad / Blown Wind Directions
+                    </span>
+                    <span className="text-[11px] text-stone-400">
+                      {droppedForm.badWindDirections.length > 0
+                        ? droppedForm.badWindDirections.map(degreesToCardinal).join(', ')
+                        : 'None'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                    {COMPASS_POINTS.map((pt) => {
+                      const active = droppedForm.badWindDirections.includes(pt.deg);
+                      return (
+                        <button
+                          key={`drop-bad-${pt.label}`}
+                          type="button"
+                          onClick={() => toggleDroppedBadWind(pt.deg)}
+                          className={`min-h-[44px] rounded-lg border text-xs font-bold transition-colors ${
+                            active
+                              ? 'bg-rose-600 border-rose-400 text-white'
+                              : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-600'
+                          }`}
+                        >
+                          {pt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Sticky Footer Actions */}
+                <div className="sticky bottom-0 bg-stone-950/95 pt-2.5 pb-1 border-t border-stone-800 flex flex-col-reverse sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCancelDroppedPin}
+                    className="min-h-[44px] px-4 py-2 rounded-lg border border-stone-700 text-stone-300 hover:text-white hover:bg-stone-800 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingDroppedPin}
+                    className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold transition-colors"
+                  >
+                    {savingDroppedPin ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Saving Stand...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Save Stand &amp; Set Active</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </aside>
+          )}
 
           {/* Selected Location Detail Drawer / Card */}
           {selectedPin && selectedActiveSit && (
@@ -678,30 +1170,28 @@ export default function MichiganHuntMapPage() {
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void handleSavePublicPinAsStand(selectedPin)}
-                        disabled={savedNoticeId === selectedPin.id}
-                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 transition-colors"
-                      >
-                        {savedNoticeId === selectedPin.id ? (
-                          <>
-                            <Check className="w-4 h-4" />
-                            <span>Saved to My Stands</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="w-4 h-4" />
-                            <span>
-                              {isAlreadySavedArea
-                                ? '+ Save Another Stand Here'
-                                : '+ Save as My Stand'}
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => void handleSavePublicPinAsStand(selectedPin)}
+                      disabled={savedNoticeId === selectedPin.id}
+                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 transition-colors"
+                    >
+                      {savedNoticeId === selectedPin.id ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>Saved to My Stands</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-4 h-4" />
+                          <span>
+                            {isAlreadySavedArea
+                              ? '+ Save Another Stand Here'
+                              : '+ Save as My Stand'}
+                          </span>
+                        </>
+                      )}
+                    </button>
                   )}
                 </div>
               </div>

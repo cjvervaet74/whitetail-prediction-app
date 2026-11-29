@@ -28,3 +28,28 @@ body {
 .map-tiles-dark {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
 }
+
+.map-placing-pin,
+.map-placing-pin .leaflet-grab,
+.map-placing-pin .leaflet-interactive {
+  cursor: crosshair !important;
+}
+
+@keyframes whitetailPinPulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.whitetail-dropped-pulse {
+  animation: whitetailPinPulse 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}

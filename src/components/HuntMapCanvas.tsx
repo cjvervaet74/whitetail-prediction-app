@@ -16,8 +16,11 @@ export interface HuntMapCanvasProps {
   selectedPinId: string | null;
   tileStyle: HuntMapLayerStyle;
   recenterTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
+  isPlacingPin: boolean;
+  droppedPin: { lat: number; lon: number } | null;
   onBoundsChange: (bounds: MapViewportBounds) => void;
   onSelectPin: (pin: MapScoredPin) => void;
+  onMapClickForPin: (lat: number, lon: number) => void;
 }
 
 function addTileLayersForStyle(group: L.LayerGroup, style: HuntMapLayerStyle): void {
@@ -108,6 +111,24 @@ function createScoreDivIcon(pin: MapScoredPin, isSelected: boolean): L.DivIcon {
   });
 }
 
+function createDroppedPinDivIcon(): L.DivIcon {
+  const html = `
+    <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:grab;">
+      <span class="whitetail-dropped-pulse" style="position:absolute;inset:2px;border-radius:9999px;border:3px solid #22d3ee;background:rgba(34,211,238,0.22);"></span>
+      <span style="position:relative;width:24px;height:24px;border-radius:9999px;background:#f59e0b;border:3px solid #ecfeff;box-shadow:0 4px 14px rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;">
+        <span style="width:6px;height:6px;border-radius:9999px;background:#0c0a09;"></span>
+      </span>
+    </div>
+  `;
+
+  return L.divIcon({
+    html,
+    className: 'whitetail-dropped-pin',
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+  });
+}
+
 function extractBounds(map: L.Map): MapViewportBounds {
   const b = map.getBounds();
   const c = map.getCenter();
@@ -128,19 +149,26 @@ export default function HuntMapCanvas({
   selectedPinId,
   tileStyle,
   recenterTarget,
+  isPlacingPin,
+  droppedPin,
   onBoundsChange,
   onSelectPin,
+  onMapClickForPin,
 }: HuntMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileGroupRef = useRef<L.LayerGroup | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const droppedMarkerRef = useRef<L.Marker | null>(null);
+
   const initialCenterRef = useRef<[number, number]>(initialCenter);
   const initialZoomRef = useRef<number>(initialZoom);
   const initialTileStyleRef = useRef<HuntMapLayerStyle>(tileStyle);
 
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onSelectPinRef = useRef(onSelectPin);
+  const onMapClickForPinRef = useRef(onMapClickForPin);
+  const isPlacingPinRef = useRef<boolean>(isPlacingPin);
 
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
@@ -149,6 +177,14 @@ export default function HuntMapCanvas({
   useEffect(() => {
     onSelectPinRef.current = onSelectPin;
   }, [onSelectPin]);
+
+  useEffect(() => {
+    onMapClickForPinRef.current = onMapClickForPin;
+  }, [onMapClickForPin]);
+
+  useEffect(() => {
+    isPlacingPinRef.current = isPlacingPin;
+  }, [isPlacingPin]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -182,8 +218,16 @@ export default function HuntMapCanvas({
       }, 350);
     };
 
+    const handleMapClick = (e: L.LeafletMouseEvent) => {
+      if (!isPlacingPinRef.current) return;
+      const { lat, lng } = e.latlng;
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 13), { duration: 0.45 });
+      onMapClickForPinRef.current(lat, lng);
+    };
+
     map.on('moveend', scheduleBoundsEmit);
     map.on('zoomend', scheduleBoundsEmit);
+    map.on('click', handleMapClick);
 
     // Emit initial viewport bounds right away so pins populate immediately
     onBoundsChangeRef.current(extractBounds(map));
@@ -192,6 +236,9 @@ export default function HuntMapCanvas({
       if (debounceTimer) clearTimeout(debounceTimer);
       map.off('moveend', scheduleBoundsEmit);
       map.off('zoomend', scheduleBoundsEmit);
+      map.off('click', handleMapClick);
+      droppedMarkerRef.current?.remove();
+      droppedMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
       tileGroupRef.current = null;
@@ -215,6 +262,39 @@ export default function HuntMapCanvas({
     });
   }, [recenterTarget]);
 
+  // Render or update draggable Dropped Custom Pin Marker
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!droppedPin) {
+      if (droppedMarkerRef.current) {
+        droppedMarkerRef.current.remove();
+        droppedMarkerRef.current = null;
+      }
+      return;
+    }
+
+    if (droppedMarkerRef.current) {
+      droppedMarkerRef.current.setLatLng([droppedPin.lat, droppedPin.lon]);
+      return;
+    }
+
+    const marker = L.marker([droppedPin.lat, droppedPin.lon], {
+      icon: createDroppedPinDivIcon(),
+      draggable: true,
+      zIndexOffset: 2000,
+      title: 'Drag to fine-tune stand location',
+    }).addTo(map);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      onMapClickForPinRef.current(pos.lat, pos.lng);
+    });
+
+    droppedMarkerRef.current = marker;
+  }, [droppedPin]);
+
   // Re-render color-coded score markers whenever pins or selection change
   useEffect(() => {
     const map = mapRef.current;
@@ -231,7 +311,14 @@ export default function HuntMapCanvas({
         title: `${pin.name} (${pin.activeSit.rating === 'Closed' ? 'Closed' : `${pin.activeSit.score}/100`})`,
       });
 
-      marker.on('click', () => {
+      marker.on('click', (e) => {
+        if (isPlacingPinRef.current) {
+          // Let click drop a pin right at this coordinate instead of opening old detail sheet
+          L.DomEvent.stopPropagation(e);
+          map.flyTo([pin.lat, pin.lon], Math.max(map.getZoom(), 13), { duration: 0.45 });
+          onMapClickForPinRef.current(pin.lat, pin.lon);
+          return;
+        }
         map.flyTo([pin.lat, pin.lon], Math.max(map.getZoom(), 11), {
           duration: 0.6,
         });
@@ -245,7 +332,9 @@ export default function HuntMapCanvas({
   return (
     <div
       ref={containerRef}
-      className="w-full h-full bg-stone-900 z-0"
+      className={`w-full h-full bg-stone-900 z-0 ${
+        isPlacingPin ? 'cursor-crosshair map-placing-pin' : ''
+      }`}
       aria-label="Interactive Michigan Whitetail Hunting Forecast Map"
     />
   );

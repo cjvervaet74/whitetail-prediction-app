@@ -572,3 +572,36 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-29] Interactive "Drop Pin" Custom Stand Placement on Hunt Map (/map)
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/michiganLands.ts & src/lib/geocodingService.ts
+  - Added `haversineDistanceMiles()`, `findNearestMichiganCounty(lat, lon)`
+    (instant offline-safe County, Region, and DNR Zone A-D resolution), and
+    `findNearbyPublicLand(lat, lon, maxMiles = 1.5)` for suggesting Public vs.
+    Private land when dropping a custom pin.
+  - Reused shared `findNearestMichiganCounty()` in `geocodingService.ts`.
+- src/app/globals.css
+  - Added `.map-placing-pin` crosshair cursor styling and
+    `whitetail-dropped-pulse` animation for dropped custom pins.
+- src/components/HuntMapCanvas.tsx
+  - Added `isPlacingPin`, `droppedPin`, and `onMapClickForPin` props.
+  - Enabled crosshair cursor and map tap/click placement in `Drop Pin` mode,
+    plus a pulsing cyan/amber draggable target marker (`draggable: true`) that
+    emits updated GPS coordinates on `dragend` for fine-tuning on Satellite View.
+- src/app/map/page.tsx
+  - Added prominent **"Drop Pin" / "Cancel Pin"** toggle button (`MapPinPlus`)
+    and contextual instruction banner with quick Satellite View switch.
+  - Added mobile-friendly **Save Custom Stand** drawer displaying live GPS
+    coordinates, auto-detected County / Region / DNR Zone (with 83-county
+    border override), smart pre-filled stand name, Public/Private land toggle,
+    interactive 8-point compass Safe/Bad wind selectors, and **"Save Stand &
+    Set Active"** persistence to `/api/stands` (authenticated) or `localStorage`
+    (guest mode).
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

@@ -250,8 +250,9 @@ Exported Constants & Functions:
     Gogebic, Iron, and Menominee) & `MICHIGAN_PUBLIC_LANDS` (90+ DNR tracts
     with multi-county `countyIds` arrays).
   - Helpers: `getCountyById`, `formatCountyName`, `findCountyByAdmin2`,
-    `getPublicLandById`, `getPublicLandsForCounty`, `getMichiganTimeZone`,
-    `resolveStandLocation`.
+    `haversineDistanceMiles`, `findNearestMichiganCounty`,
+    `findNearbyPublicLand`, `getPublicLandById`, `getPublicLandsForCounty`,
+    `getMichiganTimeZone`, `resolveStandLocation`.
 
 `src/lib/db.ts` & `src/lib/auth.ts` (Accounts & Cloud Stand Sync):
   - Vercel / Production Env Vars (see `.env.example`):
@@ -283,6 +284,13 @@ Exported Constants & Functions:
       `.map-tiles-dark` in `src/app/globals.css` (un-inverted pins/popups)
     * `topo`: OpenTopoMap (`{s}.tile.opentopomap.org`, `maxZoom: 17`)
     * `satellite`: Esri World Imagery + `World_Boundaries_and_Places` labels
+  - Custom Map Pin Stand Creation (`isPlacingPin`, `droppedPin`,
+    `onMapClickForPin`): toggling **"Drop Pin"** switches the cursor to
+    crosshair, taps place a pulsing draggable marker (fine-tunable on
+    Satellite View via `dragend`), auto-detects nearest county/DNR zone via
+    `findNearestMichiganCounty()` and public-land proximity via
+    `findNearbyPublicLand()`, and saves directly to `/api/stands` or
+    `localStorage` with 8-point Safe/Bad wind selection.
   - Note on Next.js 16 Cache Components: client-only date labels (`new Date()`)
     in `src/app/map/page.tsx` use `useSyncExternalStore` with a static server
     snapshot so `/map` prerenders cleanly without blocking on current time.

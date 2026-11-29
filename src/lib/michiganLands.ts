@@ -1195,6 +1195,69 @@ export function getCountyById(countyId: string): MichiganCounty | undefined {
 }
 
 /**
+ * Computes great-circle distance in statute miles between two GPS points.
+ */
+export function haversineDistanceMiles(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  const R = 3958.8; // Earth radius in miles
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+/**
+ * Returns the closest Michigan county center to any (lat, lon) coordinate
+ * for instant, offline-safe county, region (SLP/NLP/UP), and DNR Zone (A-D) lookup.
+ */
+export function findNearestMichiganCounty(lat: number, lon: number): MichiganCounty {
+  let best = getCountyById(DEFAULT_COUNTY_ID) ?? MICHIGAN_COUNTIES[0];
+  let bestDist = Number.POSITIVE_INFINITY;
+
+  for (const county of MICHIGAN_COUNTIES) {
+    const dist = haversineDistanceMiles(lat, lon, county.lat, county.lon);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = county;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Checks whether a dropped pin falls inside or within `maxMiles` (default 1.5 mi)
+ * of a known Michigan DNR public hunting property.
+ */
+export function findNearbyPublicLand(
+  lat: number,
+  lon: number,
+  maxMiles = 1.5
+): { area: PublicLandArea; distanceMiles: number } | null {
+  let closest: { area: PublicLandArea; distanceMiles: number } | null = null;
+
+  for (const area of MICHIGAN_PUBLIC_LANDS) {
+    const distanceMiles = haversineDistanceMiles(lat, lon, area.lat, area.lon);
+    if (distanceMiles <= maxMiles && (!closest || distanceMiles < closest.distanceMiles)) {
+      closest = { area, distanceMiles };
+    }
+  }
+
+  return closest;
+}
+
+/**
  * Matches an Open-Meteo `admin2` string (e.g., "Livingston County", "Saint Clair County")
  * to its corresponding `MichiganCounty` entry.
  */

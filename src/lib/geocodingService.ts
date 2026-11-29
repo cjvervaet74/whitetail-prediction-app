@@ -1,11 +1,8 @@
 // src/lib/geocodingService.ts
 import {
-  DEFAULT_COUNTY_ID,
-  MICHIGAN_COUNTIES,
-  MichiganCounty,
   findCountyByAdmin2,
+  findNearestMichiganCounty,
   formatCountyName,
-  getCountyById,
 } from './michiganLands';
 
 interface OpenMeteoGeocodeItem {
@@ -33,27 +30,6 @@ export interface MichiganGeocodeResult {
   lon: number;
   displayLabel: string;
   locationLabel: string;
-}
-
-/**
- * Fallback helper when Open-Meteo omits `admin2`: finds the nearest Michigan
- * county center to the returned coordinates.
- */
-function findNearestMichiganCounty(lat: number, lon: number): MichiganCounty {
-  let best = getCountyById(DEFAULT_COUNTY_ID) ?? MICHIGAN_COUNTIES[0];
-  let bestDistSq = Number.POSITIVE_INFINITY;
-
-  for (const county of MICHIGAN_COUNTIES) {
-    const dLat = county.lat - lat;
-    const dLon = (county.lon - lon) * Math.cos((lat * Math.PI) / 180);
-    const distSq = dLat * dLat + dLon * dLon;
-    if (distSq < bestDistSq) {
-      bestDistSq = distSq;
-      best = county;
-    }
-  }
-
-  return best;
 }
 
 export async function searchMichiganLocations(query: string): Promise<MichiganGeocodeResult[]> {
