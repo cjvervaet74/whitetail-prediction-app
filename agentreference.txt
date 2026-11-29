@@ -329,6 +329,18 @@ Exported Constants & Functions:
     `findNearestMichiganCounty()` and public-land proximity via
     `findNearbyPublicLand()`, and saves directly to `/api/stands` or
     `localStorage` with 8-point Safe/Bad wind selection.
+  - Live Precipitation Radar Overlay (`src/lib/radarService.ts`,
+    `showRadar`, `radarTileUrl`, `radarAttribution`, `radarMaxNativeZoom`):
+    * `fetchLiveRadarDataset()` fetches `https://api.rainviewer.com/public/weather-maps.json`
+      (Universal Blue + snow differentiation tiles `${host}${path}/256/{z}/{x}/{y}/2/1_1.png`,
+      last 6 frames for ~50–60 min motion, `maxNativeZoom: 7`), gracefully
+      falling back to Iowa Environmental Mesonet US NEXRAD tiles
+      (`mesonet.agron.iastate.edu/.../nexrad-n0q-900913/{z}/{x}/{y}.png`).
+    * `HuntMapCanvas.tsx` manages a dedicated `radarLayerRef` (`opacity: 0.55`,
+      `zIndex: 400`) in an isolated `[showRadar, radarTileUrl]` `useEffect` so
+      basemaps and score markers never re-initialize when radar toggles.
+    * `/map` provides a **Radar** toolbar button, 5-minute auto-refresh while
+      active, compact timestamp/precip legend pill, and past-frame stepper.
   - Note on Next.js 16 Cache Components: client-only date labels (`new Date()`)
     in `src/app/map/page.tsx` use `useSyncExternalStore` with a static server
     snapshot so `/map` prerenders cleanly without blocking on current time.
@@ -349,6 +361,7 @@ Exported Constants & Functions:
 - `src/lib/huntEngine.ts`               : Whitetail scoring engine, DNR legal hours & lunar logic
 - `src/lib/weatherService.ts`           : Dynamic Open-Meteo + SunCalc forecast loader
 - `src/lib/mapForecastService.ts`       : Open-Meteo batch viewport scoring & in-memory cache
+- `src/lib/radarService.ts`             : Zero-key RainViewer live precipitation radar loader + NEXRAD fallback
 - `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS` & stand validation/normalization
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
 - `src/lib/db.ts`                       : Neon/PostgreSQL schema migrations, admin seed & user/stand queries

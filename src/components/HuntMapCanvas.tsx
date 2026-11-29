@@ -15,6 +15,10 @@ export interface HuntMapCanvasProps {
   pins: MapScoredPin[];
   selectedPinId: string | null;
   tileStyle: HuntMapLayerStyle;
+  showRadar: boolean;
+  radarTileUrl: string | null;
+  radarAttribution?: string;
+  radarMaxNativeZoom?: number;
   recenterTarget: { lat: number; lon: number; zoom: number; nonce: number } | null;
   isPlacingPin: boolean;
   droppedPin: { lat: number; lon: number } | null;
@@ -148,6 +152,10 @@ export default function HuntMapCanvas({
   pins,
   selectedPinId,
   tileStyle,
+  showRadar,
+  radarTileUrl,
+  radarAttribution = 'Radar &copy; RainViewer',
+  radarMaxNativeZoom = 7,
   recenterTarget,
   isPlacingPin,
   droppedPin,
@@ -158,17 +166,28 @@ export default function HuntMapCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileGroupRef = useRef<L.LayerGroup | null>(null);
+  const radarLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const droppedMarkerRef = useRef<L.Marker | null>(null);
 
   const initialCenterRef = useRef<[number, number]>(initialCenter);
   const initialZoomRef = useRef<number>(initialZoom);
   const activeTileStyleRef = useRef<HuntMapLayerStyle>(tileStyle);
+  const radarAttributionRef = useRef<string>(radarAttribution);
+  const radarMaxNativeZoomRef = useRef<number>(radarMaxNativeZoom);
 
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onSelectPinRef = useRef(onSelectPin);
   const onMapClickForPinRef = useRef(onMapClickForPin);
   const isPlacingPinRef = useRef<boolean>(isPlacingPin);
+
+  useEffect(() => {
+    radarAttributionRef.current = radarAttribution;
+  }, [radarAttribution]);
+
+  useEffect(() => {
+    radarMaxNativeZoomRef.current = radarMaxNativeZoom;
+  }, [radarMaxNativeZoom]);
 
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
@@ -249,6 +268,8 @@ export default function HuntMapCanvas({
       map.off('click', handleMapClick);
       droppedMarkerRef.current?.remove();
       droppedMarkerRef.current = null;
+      radarLayerRef.current?.remove();
+      radarLayerRef.current = null;
       map.remove();
       mapRef.current = null;
       tileGroupRef.current = null;
@@ -263,6 +284,29 @@ export default function HuntMapCanvas({
     activeTileStyleRef.current = tileStyle;
     addTileLayersForStyle(tileGroup, tileStyle);
   }, [tileStyle]);
+
+  // Isolated Live Precipitation Radar Overlay (never re-creates base map or basemap tiles)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (radarLayerRef.current) {
+      map.removeLayer(radarLayerRef.current);
+      radarLayerRef.current = null;
+    }
+
+    if (showRadar && radarTileUrl) {
+      const layer = L.tileLayer(radarTileUrl, {
+        opacity: 0.55,
+        zIndex: 400,
+        maxNativeZoom: radarMaxNativeZoomRef.current,
+        maxZoom: 19,
+        attribution: radarAttributionRef.current,
+      });
+      layer.addTo(map);
+      radarLayerRef.current = layer;
+    }
+  }, [showRadar, radarTileUrl]);
 
   // Refresh Leaflet layout whenever Drop Pin mode or drawers shift viewport layout
   const hasDroppedPin = droppedPin !== null;

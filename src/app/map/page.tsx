@@ -34,6 +34,9 @@ import {
   Trees,
   Home,
   ExternalLink,
+  CloudRain,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   LIVINGSTON_COORDS,
@@ -57,6 +60,7 @@ import {
   fetchViewportMapScores,
   getMapDayOptions,
 } from '@/lib/mapForecastService';
+import { RadarDataset, fetchLiveRadarDataset } from '@/lib/radarService';
 import { usePersistedStands } from '@/lib/standStorage';
 import type { AuthUser } from '@/components/AuthModal';
 import type { HuntMapLayerStyle } from '@/components/HuntMapCanvas';
@@ -180,6 +184,12 @@ export default function MichiganHuntMapPage() {
   } | null>(null);
   const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
 
+  // Live Precipitation Radar overlay state
+  const [showRadar, setShowRadar] = useState<boolean>(false);
+  const [radarDataset, setRadarDataset] = useState<RadarDataset | null>(null);
+  const [radarFrameIndex, setRadarFrameIndex] = useState<number | null>(null);
+  const [loadingRadar, setLoadingRadar] = useState<boolean>(false);
+
   // Drop Custom Pin placement state
   const [isPlacingPin, setIsPlacingPin] = useState<boolean>(false);
   const [droppedPin, setDroppedPin] = useState<{ lat: number; lon: number } | null>(null);
@@ -232,6 +242,57 @@ export default function MichiganHuntMapPage() {
       isMounted = false;
     };
   }, []);
+
+  // Fetch & auto-refresh live precipitation radar frames every 5 minutes while enabled
+  useEffect(() => {
+    if (!showRadar) return;
+    let isCancelled = false;
+
+    const loadRadar = (forceRefresh = false) => {
+      fetchLiveRadarDataset(forceRefresh)
+        .then((dataset) => {
+          if (isCancelled) return;
+          setRadarDataset(dataset);
+          setRadarFrameIndex(null);
+          setLoadingRadar(false);
+        })
+        .catch(() => {
+          if (!isCancelled) {
+            setLoadingRadar(false);
+          }
+        });
+    };
+
+    loadRadar(false);
+    const intervalId = setInterval(() => loadRadar(true), 5 * 60 * 1000);
+
+    return () => {
+      isCancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [showRadar]);
+
+  const handleToggleRadar = () => {
+    setShowRadar((prev) => {
+      const next = !prev;
+      if (next) {
+        setLoadingRadar(true);
+      } else {
+        setLoadingRadar(false);
+      }
+      return next;
+    });
+  };
+
+  const activeRadarFrames = radarDataset?.frames ?? [];
+  const effectiveRadarIndex =
+    activeRadarFrames.length > 0
+      ? radarFrameIndex !== null && radarFrameIndex < activeRadarFrames.length
+        ? radarFrameIndex
+        : activeRadarFrames.length - 1
+      : -1;
+  const activeRadarFrame =
+    effectiveRadarIndex >= 0 ? activeRadarFrames[effectiveRadarIndex] : null;
 
   // Batch score viewport pins whenever bounds, stands, dayOffset, or period change
   useEffect(() => {
@@ -573,8 +634,8 @@ export default function MichiganHuntMapPage() {
               </select>
             </div>
 
-            {/* 3-Way Basemap Switcher + Drop Pin + Recenter */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
+            {/* 3-Way Basemap Switcher + Radar + Drop Pin + Recenter */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 shrink-0">
               <div
                 role="group"
                 aria-label="Map basemap style"
@@ -618,7 +679,27 @@ export default function MichiganHuntMapPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:flex items-center gap-2">
+              <div className="grid grid-cols-3 sm:flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleRadar}
+                  aria-pressed={showRadar}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                    showRadar
+                      ? 'bg-sky-600 hover:bg-sky-500 border-sky-400 text-white shadow-sm'
+                      : 'bg-stone-950 hover:bg-stone-800 border-stone-700 text-stone-200'
+                  }`}
+                >
+                  {loadingRadar ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <CloudRain
+                      className={`w-4 h-4 shrink-0 ${showRadar ? 'text-white' : 'text-sky-400'}`}
+                    />
+                  )}
+                  <span>Radar</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleTogglePlacePin}
@@ -676,6 +757,59 @@ export default function MichiganHuntMapPage() {
                 <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                 My Stand
               </span>
+
+              {showRadar && (
+                <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-950/70 text-sky-200 border border-sky-500/50 font-semibold">
+                  <CloudRain className="w-3 h-3 text-sky-400 shrink-0" />
+                  <span>
+                    Live Radar{activeRadarFrame ? ` • ${activeRadarFrame.timeLabel}` : ''}
+                  </span>
+                  <span className="text-sky-400/60" aria-hidden="true">
+                    |
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-stone-200">
+                    <span>Light</span>
+                    <span
+                      className="inline-block w-12 h-2 rounded-full bg-gradient-to-r from-sky-400 via-blue-500 via-yellow-400 to-rose-500"
+                      aria-hidden="true"
+                    />
+                    <span>Heavy / Snow</span>
+                    <span
+                      className="inline-block w-2 h-2 rounded-full bg-cyan-200 border border-sky-300"
+                      title="Snow bands"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  {activeRadarFrames.length > 1 && (
+                    <span className="inline-flex items-center gap-0.5 ml-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRadarFrameIndex(Math.max(0, effectiveRadarIndex - 1))
+                        }
+                        disabled={effectiveRadarIndex <= 0}
+                        aria-label="Previous radar frame"
+                        className="p-0.5 rounded hover:bg-sky-800/70 disabled:opacity-35 transition-colors"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRadarFrameIndex(
+                            Math.min(activeRadarFrames.length - 1, effectiveRadarIndex + 1)
+                          )
+                        }
+                        disabled={effectiveRadarIndex >= activeRadarFrames.length - 1}
+                        aria-label="Next radar frame"
+                        className="p-0.5 rounded hover:bg-sky-800/70 disabled:opacity-35 transition-colors"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="inline-flex items-center gap-1.5 text-stone-400">
@@ -730,6 +864,10 @@ export default function MichiganHuntMapPage() {
             pins={pins}
             selectedPinId={selectedPinId}
             tileStyle={tileStyle}
+            showRadar={showRadar}
+            radarTileUrl={activeRadarFrame?.tileUrl ?? null}
+            radarAttribution={radarDataset?.attribution}
+            radarMaxNativeZoom={radarDataset?.maxNativeZoom}
             recenterTarget={recenterTarget}
             isPlacingPin={isPlacingPin}
             droppedPin={droppedPin}

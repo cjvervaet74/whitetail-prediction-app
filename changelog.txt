@@ -937,3 +937,41 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Optional Live Precipitation Radar Overlay on Interactive Hunt Map (/map)
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/lib/radarService.ts
+  - Added zero-API-key live precipitation radar loader (`fetchLiveRadarDataset`)
+    fetching `https://api.rainviewer.com/public/weather-maps.json` and building
+    Universal Blue + snow-differentiated tile templates
+    (`${host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`) for the latest live
+    frame plus the last ~60 minutes of past frames.
+  - Added automatic fallback to Iowa Environmental Mesonet's free US NEXRAD
+    base reflectivity tile layer
+    (`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png`)
+    whenever RainViewer is temporarily unreachable.
+
+Modified Files:
+- src/components/HuntMapCanvas.tsx
+  - Added `showRadar`, `radarTileUrl`, `radarAttribution`, and
+    `radarMaxNativeZoom` props managed via a dedicated `radarLayerRef` inside
+    an isolated `[showRadar, radarTileUrl]` `useEffect` (`opacity: 0.55`,
+    `zIndex: 400`) so basemaps (`Dark Map`, `Topo`, `Satellite`) and custom
+    score markers remain intact and clickable above the radar bands.
+- src/app/map/page.tsx
+  - Added a **`Radar`** toggle button (`CloudRain` icon, `min-h-[44px]`) in
+    the top map toolbar right beside the basemap switcher.
+  - Added 5-minute automatic radar refresh while active, a compact `Live Radar`
+    timestamp & `Light -> Heavy / Snow` color key pill in the map legend bar,
+    and prev/next buttons to step through recent radar frames.
+- agentreference.txt
+  - Documented `src/lib/radarService.ts` and the `HuntMapCanvas` radar overlay
+    props in the Interactive Map notes and File Map.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
