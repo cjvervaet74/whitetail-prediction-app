@@ -96,8 +96,15 @@ Completed:
       Safe/Bad wind toggles, edit/delete/reset).
   [x] Interactive client-side dashboard UI updated in `src/app/page.tsx` with
       dynamic County + Region + Location Label banner, stand selector,
-      "Manage Stands / + New Stand" trigger, 10-day `DayForecast` cards, and
-      `SitCard` panels.
+      "Manage Stands / + New Stand" trigger, collapsible 5-Phase Michigan
+      Whitetail Rut & Behavior Reference guide, per-day Rut & Behavior Intel
+      panels (Phase badge, Peak Doe Estrus, Buck Rut Stage, Primary Behavior,
+      Best Time of Day), 10-day `DayForecast` cards, and `SitCard` panels.
+  [x] Regional whitetail biological intelligence implemented in
+      `src/lib/huntEngine.ts` (`RutPhaseName`, `RutBiologyDetails`,
+      `getRutBiologyDetails()`, `getAllRutBiologyPhases()`) calibrated for
+      `SLP`, `NLP`, and `UP` and attached to every `DayForecast` via
+      `src/lib/weatherService.ts`.
   [x] Root metadata updated in `src/app/layout.tsx` (`title`: "Livingston
       County Whitetail Predictor", `description`: "10-day whitetail deer
       movement and stand forecast for Livingston County, Michigan").
@@ -124,8 +131,11 @@ Exported Types:
     `windStatus` (`'Ideal' | 'Acceptable' | 'Blown'`), `rating`
     (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`), `score` (0-100), and
     `reasons` (capped at top 3).
+  - `RutPhaseName`: `'Early Season' | 'Pre-Rut' | 'Peak Rut' | 'Post-Rut & Lockdown' | 'Late Season'`
+  - `RutBiologyDetails`: `{ phaseName, basePoints, dateWindow, doeEstrusStatus, buckRutActivity, primaryBehavior, bestTimeOfDay }`
   - `DayForecast`: Full day wrapper containing `date`, `dayOfWeek`,
-    `seasonStatus`, `rutPhase`, `sunrise`, `sunset`, `morning`, `evening`.
+    `seasonStatus`, `rutPhase`, `rutBiology`, `sunrise`, `sunset`, `morning`,
+    `evening`.
 
 Exported Constants & Functions:
   - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
@@ -141,7 +151,14 @@ Exported Constants & Functions:
       * UP Dec 4 - Dec 13: UP Muzzleloading & Late Archery (No Crossbow)
       * UP Dec 1 - Dec 3, Dec 14 - Jan 1: UP Late Archery (Bow only)
       * Jan 2 - Sep 30: Closed / Off-Season
-  - `getRutPhase(date)`: Returns rut phase name and base points (12 to 30).
+  - `getRutBiologyDetails(date, region = 'SLP')`: Returns full `RutBiologyDetails`
+    (Doe Estrus status, Buck Rut activity, Primary Behavior, Best Time of Day,
+    regional date window, and basePoints) calibrated for `SLP`, `NLP` (+4-5d),
+    and `UP` (+7-8d).
+  - `getAllRutBiologyPhases(region = 'SLP')`: Returns all 5 ordered phases with
+    regional date windows for the collapsible 5-phase reference accordion.
+  - `getRutPhase(date, region = 'SLP')`: Returns rut phase subtitle and base
+    points (12 to 30) using `getRutBiologyDetails()`.
   - `calculateSitScore(params)`: Computes 0-100 sit score using:
       1. Rut phase (up to 30 pts)
       2. 24h temperature delta / cold front detection (up to 25 pts)

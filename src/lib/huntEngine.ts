@@ -37,6 +37,23 @@ export interface SitForecast {
   reasons: string[];
 }
 
+export type RutPhaseName =
+  | 'Early Season'
+  | 'Pre-Rut'
+  | 'Peak Rut'
+  | 'Post-Rut & Lockdown'
+  | 'Late Season';
+
+export interface RutBiologyDetails {
+  phaseName: RutPhaseName;
+  basePoints: number;
+  dateWindow: string;
+  doeEstrusStatus: string;
+  buckRutActivity: string;
+  primaryBehavior: string;
+  bestTimeOfDay: string;
+}
+
 export interface DayForecast {
   date: string; // YYYY-MM-DD
   dayOfWeek: string;
@@ -46,6 +63,7 @@ export interface DayForecast {
     weaponType: string;
   };
   rutPhase: string;
+  rutBiology: RutBiologyDetails;
   sunrise: string;
   sunset: string;
   morning: SitForecast;
@@ -153,23 +171,166 @@ export function getMichiganSeason(
   return { isOpen: false, seasonName: 'Closed', weaponType: 'None' };
 }
 
-export function getRutPhase(date: Date): { name: string; basePoints: number } {
+const REGIONAL_DATE_WINDOWS: Record<
+  MichiganRegion,
+  Record<RutPhaseName, string>
+> = {
+  SLP: {
+    'Early Season': 'Oct 1 – Oct 20',
+    'Pre-Rut': 'Oct 21 – Nov 4',
+    'Peak Rut': 'Nov 5 – Nov 18',
+    'Post-Rut & Lockdown': 'Nov 19 – Dec 5',
+    'Late Season': 'Dec 6 – Jan 1',
+  },
+  NLP: {
+    'Early Season': 'Oct 1 – Oct 24',
+    'Pre-Rut': 'Oct 25 – Nov 9',
+    'Peak Rut': 'Nov 10 – Nov 21',
+    'Post-Rut & Lockdown': 'Nov 22 – Dec 8',
+    'Late Season': 'Dec 9 – Jan 1',
+  },
+  UP: {
+    'Early Season': 'Oct 1 – Oct 28',
+    'Pre-Rut': 'Oct 29 – Nov 12',
+    'Peak Rut': 'Nov 13 – Nov 24',
+    'Post-Rut & Lockdown': 'Nov 25 – Dec 10',
+    'Late Season': 'Dec 11 – Jan 1',
+  },
+};
+
+const RUT_PHASE_CATALOG: Record<
+  RutPhaseName,
+  Omit<RutBiologyDetails, 'dateWindow'>
+> = {
+  'Early Season': {
+    phaseName: 'Early Season',
+    basePoints: 12,
+    doeEstrusStatus:
+      'Not Receptive (Pre-Rut Prep) — Does remain in family groups focused on nutrition.',
+    buckRutActivity:
+      'Early Rubs & Scrape Establishment — Bachelor groups dissolve; sparring and boundary rubs appear near bedding.',
+    primaryBehavior:
+      'Strictly crepuscular, predictable bed-to-feed patterns on soft/hard mast and green ag fields.',
+    bestTimeOfDay:
+      'Last 90 minutes of daylight near oak flats, alfalfa, or standing crops.',
+  },
+  'Pre-Rut': {
+    phaseName: 'Pre-Rut',
+    basePoints: 23,
+    doeEstrusStatus:
+      'Early Pre-Estrus (First Isolated Hot Does Nov 1–4) — Scent trails begin triggering buck pursuit.',
+    buckRutActivity:
+      'Seeking & Scrape Checking — Testosterone surges; bucks cruise downwind of doe bedding and work primary scrape lines.',
+    primaryBehavior:
+      'Widening travel loops, frequent scrape servicing, and sparring along timber edges and funnels.',
+    bestTimeOfDay:
+      'First light to 10:30 AM downwind of doe bedding areas and pinch points.',
+  },
+  'Peak Rut': {
+    phaseName: 'Peak Rut',
+    basePoints: 30,
+    doeEstrusStatus:
+      'PEAK DOE ESTRUS (24–48 Hr Receptive Windows) — Maximum breeding conception window across Michigan herds.',
+    buckRutActivity:
+      'Peak Chasing & All-Day Cruising — Mature bucks abandon nocturnal caution to pursue estrous does across open terrain.',
+    primaryBehavior:
+      'Relentless daylight cruising, vocal grunting/tending, and high-speed chasing through travel corridors.',
+    bestTimeOfDay:
+      'All day, especially 10:00 AM – 2:00 PM in travel funnels, saddles, and creek crossings.',
+  },
+  'Post-Rut & Lockdown': {
+    phaseName: 'Post-Rut & Lockdown',
+    basePoints: 16,
+    doeEstrusStatus:
+      'Lockdown Tending → Early Second Estrus — Most adult does bred; unbred does begin cycling again ~28 days later.',
+    buckRutActivity:
+      'Lockdown & Recovery Seeking — Bucks pair tightly with individual does in thick cover for 24–48 hours, then roam hard for remaining receptive does.',
+    primaryBehavior:
+      'Sudden lulls during lockdown followed by heavy caloric recovery feeding and secondary rut bursts.',
+    bestTimeOfDay:
+      'Dawn and dusk tight to thick security cover, swamps, and transition edges.',
+  },
+  'Late Season': {
+    phaseName: 'Late Season',
+    basePoints: 13,
+    doeEstrusStatus:
+      'Second Estrus Tail (Mid-Dec) → Anestrus — Brief secondary flurry around Dec 8–15 for unbred adult does and doe fawns.',
+    buckRutActivity:
+      'Post-Rut Depletion & Winter Herd Grouping — Exhausted bucks prioritize calorie intake and thermal shelter over breeding.',
+    primaryBehavior:
+      'Strict calorie conservation; deer herd up in dense thermal cover (tamarack/cedar swamps) and stage on high-carb food.',
+    bestTimeOfDay:
+      'Late afternoon (last 2 hours before dark), especially during cold snaps, near cut corn, soybeans, or winter wheat.',
+  },
+};
+
+const RUT_PHASE_ORDER: RutPhaseName[] = [
+  'Early Season',
+  'Pre-Rut',
+  'Peak Rut',
+  'Post-Rut & Lockdown',
+  'Late Season',
+];
+
+export function getAllRutBiologyPhases(
+  region: MichiganRegion = 'SLP'
+): RutBiologyDetails[] {
+  return RUT_PHASE_ORDER.map((phase) => ({
+    ...RUT_PHASE_CATALOG[phase],
+    dateWindow: `${REGIONAL_DATE_WINDOWS[region][phase]} (${region})`,
+  }));
+}
+
+export function getRutBiologyDetails(
+  date: Date,
+  region: MichiganRegion = 'SLP'
+): RutBiologyDetails {
   const month = date.getMonth() + 1;
   const day = date.getDate();
+  const md = month * 100 + day;
 
-  if (month === 10 && day <= 20) {
-    return { name: 'Early Season (Bed-to-Feed)', basePoints: 12 };
+  const cutoffs =
+    region === 'UP'
+      ? { earlyEnd: 1028, preRutEnd: 1112, peakEnd: 1124, postRutEnd: 1210 }
+      : region === 'NLP'
+      ? { earlyEnd: 1024, preRutEnd: 1109, peakEnd: 1121, postRutEnd: 1208 }
+      : { earlyEnd: 1020, preRutEnd: 1104, peakEnd: 1118, postRutEnd: 1205 };
+
+  let phase: RutPhaseName;
+  if (md >= 801 && md <= cutoffs.earlyEnd) {
+    phase = 'Early Season';
+  } else if (md > cutoffs.earlyEnd && md <= cutoffs.preRutEnd) {
+    phase = 'Pre-Rut';
+  } else if (md > cutoffs.preRutEnd && md <= cutoffs.peakEnd) {
+    phase = 'Peak Rut';
+  } else if (md > cutoffs.peakEnd && md <= cutoffs.postRutEnd) {
+    phase = 'Post-Rut & Lockdown';
+  } else {
+    phase = 'Late Season';
   }
-  if ((month === 10 && day >= 21) || (month === 11 && day <= 4)) {
-    return { name: 'Pre-Rut (Seeking & Scrapes)', basePoints: 23 };
-  }
-  if (month === 11 && day >= 5 && day <= 18) {
-    return { name: 'Peak Rut (Chasing & All-Day Cruising)', basePoints: 30 };
-  }
-  if ((month === 11 && day >= 19) || (month === 12 && day <= 5)) {
-    return { name: 'Post-Rut / Lockdown', basePoints: 16 };
-  }
-  return { name: 'Late Season (Thermal & Calorie Focus)', basePoints: 13 };
+
+  return {
+    ...RUT_PHASE_CATALOG[phase],
+    dateWindow: `${REGIONAL_DATE_WINDOWS[region][phase]} (${region})`,
+  };
+}
+
+export function getRutPhase(
+  date: Date,
+  region: MichiganRegion = 'SLP'
+): { name: string; basePoints: number } {
+  const details = getRutBiologyDetails(date, region);
+  const subtitleMap: Record<RutPhaseName, string> = {
+    'Early Season': 'Early Season (Bed-to-Feed)',
+    'Pre-Rut': 'Pre-Rut (Seeking & Scrapes)',
+    'Peak Rut': 'Peak Rut (Chasing & All-Day Cruising)',
+    'Post-Rut & Lockdown': 'Post-Rut / Lockdown',
+    'Late Season': 'Late Season (Thermal & Calorie Focus)',
+  };
+  return {
+    name: subtitleMap[details.phaseName],
+    basePoints: details.basePoints,
+  };
 }
 
 export function calculateSitScore(params: {
@@ -222,7 +383,7 @@ export function calculateSitScore(params: {
   const reasons: string[] = [];
 
   // 1. Rut Phase (Max 30 pts)
-  const rut = getRutPhase(params.date);
+  const rut = getRutPhase(params.date, region);
   score += rut.basePoints;
   if (rut.basePoints >= 23) {
     reasons.push(`${rut.name} drives strong natural daytime buck movement.`);

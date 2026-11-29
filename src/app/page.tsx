@@ -12,8 +12,23 @@ import {
   Trees,
   Plus,
   MapPin,
+  Sparkles,
+  Activity,
+  Footprints,
+  Clock,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { DayForecast, SitForecast, StandProfile, degreesToCardinal } from '@/lib/huntEngine';
+import {
+  DayForecast,
+  RutBiologyDetails,
+  RutPhaseName,
+  SitForecast,
+  StandProfile,
+  degreesToCardinal,
+  getAllRutBiologyPhases,
+} from '@/lib/huntEngine';
 import { fetch10DayHuntForecast } from '@/lib/weatherService';
 import { formatCountyName, resolveStandLocation } from '@/lib/michiganLands';
 import { resetDefaultStands, usePersistedStands } from '@/lib/standStorage';
@@ -32,6 +47,94 @@ function getScoreBadgeStyle(rating: SitForecast['rating']) {
     default:
       return 'bg-stone-700 text-stone-300 border-stone-600';
   }
+}
+
+function getRutPhaseBadgeStyle(phaseName: RutPhaseName) {
+  switch (phaseName) {
+    case 'Peak Rut':
+      return 'bg-emerald-600/25 text-emerald-200 border-emerald-400/70';
+    case 'Pre-Rut':
+      return 'bg-amber-500/20 text-amber-200 border-amber-400/70';
+    case 'Post-Rut & Lockdown':
+      return 'bg-orange-950/70 text-orange-200 border-orange-600/60';
+    case 'Late Season':
+      return 'bg-sky-950/70 text-sky-200 border-sky-700/60';
+    default:
+      return 'bg-stone-800 text-stone-200 border-stone-600';
+  }
+}
+
+function RutIntelPanel({ biology }: { biology: RutBiologyDetails }) {
+  const isHighRut = biology.phaseName === 'Peak Rut' || biology.phaseName === 'Pre-Rut';
+
+  return (
+    <div
+      className={`rounded-lg border p-3.5 mb-4 ${
+        biology.phaseName === 'Peak Rut'
+          ? 'border-emerald-700/60 bg-emerald-950/20'
+          : biology.phaseName === 'Pre-Rut'
+          ? 'border-amber-700/50 bg-amber-950/15'
+          : 'border-stone-800/90 bg-stone-950/50'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
+            <Sparkles
+              className={`w-3.5 h-3.5 ${
+                isHighRut ? 'text-emerald-400' : 'text-stone-400'
+              }`}
+            />
+            Rut &amp; Behavior Intel
+          </span>
+          <span
+            className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${getRutPhaseBadgeStyle(
+              biology.phaseName
+            )}`}
+          >
+            {biology.phaseName}
+          </span>
+        </div>
+        <span className="text-[11px] font-medium text-stone-400">
+          Window: {biology.dateWindow}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+        <div className="rounded-md bg-stone-900/75 border border-stone-800/80 p-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-rose-300 mb-1">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            Peak Doe Estrus
+          </div>
+          <p className="text-stone-200 leading-relaxed">{biology.doeEstrusStatus}</p>
+        </div>
+
+        <div className="rounded-md bg-stone-900/75 border border-stone-800/80 p-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300 mb-1">
+            <Activity className="w-3.5 h-3.5 shrink-0" />
+            Buck Rut Stage
+          </div>
+          <p className="text-stone-200 leading-relaxed">{biology.buckRutActivity}</p>
+        </div>
+
+        <div className="rounded-md bg-stone-900/75 border border-stone-800/80 p-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-sky-300 mb-1">
+            <Footprints className="w-3.5 h-3.5 shrink-0" />
+            Primary Behavior
+          </div>
+          <p className="text-stone-200 leading-relaxed">{biology.primaryBehavior}</p>
+        </div>
+
+        <div className="rounded-md bg-stone-900/75 border border-stone-800/80 p-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-300 mb-1">
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            Best Time of Day
+          </div>
+          <p className="text-stone-200 leading-relaxed">{biology.bestTimeOfDay}</p>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function SitCard({ sit }: { sit: SitForecast }) {
@@ -124,6 +227,7 @@ function getStandRequestKey(stand: StandProfile): string {
 export default function MichiganHuntDashboard() {
   const { stands, selectedStandId, setStands, setSelectedStandId } = usePersistedStands();
   const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
+  const [isRutReferenceOpen, setIsRutReferenceOpen] = useState<boolean>(false);
   const [forecast, setForecast] = useState<DayForecast[]>([]);
   const [loadedRequestKey, setLoadedRequestKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,8 +235,12 @@ export default function MichiganHuntDashboard() {
   const activeStand = stands.find((s) => s.id === selectedStandId) ?? stands[0];
   const activeLocation = resolveStandLocation(activeStand.countyId, activeStand.areaId);
   const activeCountyName = formatCountyName(activeLocation.county);
+  const activeRegion = activeLocation.county.region;
   const activeRequestKey = getStandRequestKey(activeStand);
   const loading = loadedRequestKey !== activeRequestKey;
+
+  const allRegionalPhases = getAllRutBiologyPhases(activeRegion);
+  const currentPhaseName = forecast[0]?.rutBiology.phaseName ?? null;
 
   useEffect(() => {
     let isMounted = true;
@@ -178,13 +286,12 @@ export default function MichiganHuntDashboard() {
   return (
     <main className="min-h-screen bg-stone-950 text-stone-100 p-4 md:p-8">
       <div className="max-w-5xl mx-auto">
-        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-800 pb-6 mb-6">
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-800 pb-6 mb-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-emerald-400 text-xs md:text-sm font-semibold uppercase tracking-wider mb-1">
               <Trees className="w-4 h-4 shrink-0" />
               <span className="truncate">
-                {activeCountyName}, Michigan ({activeLocation.county.region}) •{' '}
-                {activeStand.locationLabel} • 10-Day Whitetail Forecast
+                {activeCountyName}, Michigan ({activeRegion}) • {activeStand.locationLabel} • 10-Day Whitetail Forecast
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-bold text-white">
@@ -250,6 +357,82 @@ export default function MichiganHuntDashboard() {
           </div>
         </header>
 
+        {/* Collapsible 5-Phase Michigan Whitetail Rut & Behavior Reference */}
+        <section className="mb-6 rounded-xl border border-stone-800 bg-stone-900/50 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsRutReferenceOpen((prev) => !prev)}
+            aria-expanded={isRutReferenceOpen}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-stone-900/90 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="text-sm font-semibold text-stone-100">
+                5-Phase Michigan Whitetail Rut &amp; Behavior Reference
+              </span>
+              <span className="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded bg-stone-800 text-stone-300 border border-stone-700">
+                Calibrated for {activeRegion}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 shrink-0">
+              {isRutReferenceOpen ? 'Hide Guide' : 'View All 5 Phases'}
+              {isRutReferenceOpen ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </span>
+          </button>
+
+          {isRutReferenceOpen && (
+            <div className="p-4 pt-2 border-t border-stone-800/80 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+              {allRegionalPhases.map((phase) => {
+                const isCurrent = currentPhaseName === phase.phaseName;
+                return (
+                  <div
+                    key={phase.phaseName}
+                    className={`rounded-lg border p-3 flex flex-col gap-2 text-xs ${
+                      isCurrent
+                        ? 'border-emerald-500/80 bg-emerald-950/25'
+                        : 'border-stone-800 bg-stone-950/60'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1.5">
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${getRutPhaseBadgeStyle(
+                          phase.phaseName
+                        )}`}
+                      >
+                        {phase.phaseName}
+                      </span>
+                      {isCurrent && (
+                        <span className="text-[10px] font-semibold uppercase text-emerald-300">
+                          Now
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] font-semibold text-stone-300">{phase.dateWindow}</p>
+                    <div className="space-y-1.5 text-[11px] text-stone-300 leading-relaxed">
+                      <p>
+                        <strong className="text-rose-300">Doe Estrus:</strong> {phase.doeEstrusStatus}
+                      </p>
+                      <p>
+                        <strong className="text-amber-300">Buck Rut:</strong> {phase.buckRutActivity}
+                      </p>
+                      <p>
+                        <strong className="text-sky-300">Behavior:</strong> {phase.primaryBehavior}
+                      </p>
+                      <p>
+                        <strong className="text-emerald-300">Best Time:</strong> {phase.bestTimeOfDay}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
         {loading && (
           <div className="text-center py-16 text-stone-400">
             Calculating barometric trends, thermal shifts, and DNR windows for {activeStand.locationLabel}...
@@ -295,6 +478,8 @@ export default function MichiganHuntDashboard() {
                     )}
                   </div>
                 </div>
+
+                <RutIntelPanel biology={day.rutBiology} />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <SitCard sit={day.morning} />

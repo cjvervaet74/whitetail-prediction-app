@@ -5,6 +5,7 @@ import {
   StandProfile,
   DayForecast,
   getMichiganSeason,
+  getRutBiologyDetails,
   getRutPhase,
   calculateSitScore,
 } from './huntEngine';
@@ -133,7 +134,8 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
         timeZone,
       }),
       seasonStatus: getMichiganSeason(dateObj, region),
-      rutPhase: getRutPhase(dateObj).name,
+      rutPhase: getRutPhase(dateObj, region).name,
+      rutBiology: getRutBiologyDetails(dateObj, region),
       sunrise: formatTime(sunrise, timeZone),
       sunset: formatTime(sunset, timeZone),
       morning,

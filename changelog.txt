@@ -235,3 +235,36 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-28] Regional Whitetail Rut Biology, Doe Estrus & 5-Phase Reference UI
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/huntEngine.ts
+  - Added `RutPhaseName` and `RutBiologyDetails` interfaces (`phaseName`,
+    `basePoints`, `dateWindow`, `doeEstrusStatus`, `buckRutActivity`,
+    `primaryBehavior`, `bestTimeOfDay`) and attached `rutBiology` to
+    `DayForecast`.
+  - Implemented `getRutBiologyDetails(date, region = 'SLP')` and
+    `getAllRutBiologyPhases(region = 'SLP')` with regionally calibrated
+    Michigan windows across `SLP`, `NLP` (+4-5 days), and `UP` (+7-8 days) for
+    all five whitetail phases: Early Season, Pre-Rut, Peak Rut, Post-Rut &
+    Lockdown, and Late Season.
+  - Updated `getRutPhase(date, region)` and `calculateSitScore()` to use
+    regional rut timing when scoring daily movement.
+- src/lib/weatherService.ts
+  - Wired `fetch10DayHuntForecast()` to populate `rutBiology` and regional
+    `rutPhase` on every `DayForecast` using the active stand's county region.
+- src/app/page.tsx
+  - Added a structured **Rut & Behavior Intel** panel (`RutIntelPanel`) to
+    every daily forecast card displaying the Phase badge (highlighted in
+    emerald/amber during Peak Rut and Pre-Rut), regional date window, Peak Doe
+    Estrus status, Buck Rut Stage, Primary Behavior, and Best Time of Day.
+  - Added a collapsible **5-Phase Michigan Whitetail Rut & Behavior Reference**
+    accordion calibrated to the active stand's region (`SLP`/`NLP`/`UP`) with
+    an active-phase indicator.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
