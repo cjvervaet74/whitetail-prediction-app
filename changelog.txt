@@ -1,0 +1,119 @@
+================================================================================
+CHANGELOG - Whitetail Prediction App (whitetail-prediction-app)
+================================================================================
+
+[2026-11-28] Initial Setup & Core Hunt Prediction Engine
+--------------------------------------------------------------------------------
+
+Project Setup & Dependencies:
+- Initialized Next.js App Router project (Next.js 16.4.6, React 19.3.0) with
+  TypeScript, Tailwind CSS 4, ESLint, and `--src-dir` layout in project root.
+- Flattened duplicate nested `whitetail-prediction-app` directory so
+  `package.json`, `tsconfig.json`, and `src/` reside directly in the root.
+- Verified core project files (`package.json`, `tsconfig.json`,
+  `src/app/page.tsx`) and confirmed no leftover duplicate subdirectory exists.
+- Installed runtime dependencies: `suncalc` (^2.1.4) and `lucide-react` (^1.83.0).
+- Added `@types/suncalc` (^1.9.2) to `devDependencies` in `package.json` and
+  updated `package-lock.json`.
+
+Added Files:
+- src/lib/huntEngine.ts
+  - Defined domain types: `LandType`, `StandProfile`, `SitForecast`, and
+    `DayForecast`.
+  - Added `LIVINGSTON_COORDS` constant for Livingston County, MI
+    (lat: 42.6073, lon: -83.9294).
+  - Implemented `degreesToCardinal()` for converting wind bearing degrees into
+    16-point compass directions.
+  - Implemented `getMichiganSeason()` encoding 2026-2027 Michigan DNR Lower
+    Peninsula deer season rules (Early Archery, Regular Firearm, Late Archery,
+    December Firearm, Late Antlerless, and Jan 1 closing date).
+  - Implemented `getRutPhase()` covering Early Season, Pre-Rut, Peak Rut,
+    Post-Rut / Lockdown, and Late Season base movement scoring.
+  - Implemented `calculateSitScore()` (0-100 score and Prime/Good/Fair/Poor/
+    Closed rating) factoring in rut phase, 24-hour temperature delta / cold
+    fronts, barometric pressure and 6-hour trend, wind speed and stand wind
+    alignment (including blown-wind penalties), day-of-week and opening-day
+    hunting pressure (public vs. private land), precipitation, and snow cover.
+- changelog.txt
+  - Created this changelog documenting all setup and implementation changes.
+- agentreference.txt
+  - Created agent reference handoff document for project context and status.
+
+Verification:
+- Ran `npx tsc --noEmit` to confirm zero TypeScript compilation errors.
+
+[2026-11-28] Open-Meteo Weather & SunCalc Solar Forecast Service
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/lib/weatherService.ts
+  - Implemented `fetch10DayHuntForecast(stand: StandProfile): Promise<DayForecast[]>`
+    for client-side live weather fetching from Open-Meteo (public CORS-enabled
+    endpoint, no API key required, no Next.js server-only fetch options).
+  - Requests 10 forecast days plus 1 past day (`past_days=1`, `forecast_days=10`)
+    in `America/Detroit` timezone with Fahrenheit temperatures and mph wind
+    speeds for `LIVINGSTON_COORDS`.
+  - Computes 24-hour temperature deltas, 6-hour barometric pressure trends
+    (converting hPa to inHg), and snow depth (converting meters to inches) for
+    Morning (~8:00 AM) and Evening (~5:00 PM) sit samples.
+  - Integrated `suncalc` v2.1.4 using ESM namespace import
+    (`import * as SunCalc from 'suncalc'`) and null-safe sunrise/sunset
+    fallbacks (`Date | null`) to compute Morning (sunrise -30m to +180m) and
+    Evening (sunset -150m to +30m) sit windows formatted in `America/Detroit`.
+  - Assembled `DayForecast[]` via `calculateSitScore()`, `getMichiganSeason()`,
+    and `getRutPhase()` from `src/lib/huntEngine.ts` (left `huntEngine.ts`
+    unmodified).
+
+Documentation Updates:
+- Updated `changelog.txt` and `agentreference.txt` with `weatherService.ts`
+  details, `suncalc` v2.1.4 typing/export notes, and client-side fetch design.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+
+[2026-11-28] Interactive 10-Day Whitetail Dashboard UI
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/app/page.tsx
+  - Replaced default Next.js starter template with the `'use client'`
+    `LivingstonHuntDashboard` interactive dashboard UI.
+  - Added `DEFAULT_STANDS` presets for Livingston County, MI:
+    * Pinckney Rec Area - Oak Ridge (Public)
+    * Howell Tamarack Funnel (Private)
+    * Cut Cornfield Blind (Private)
+  - Implemented `SitCard` and `getScoreBadgeStyle()` displaying sit times,
+    0-100 score + rating badge (`Prime`/`Good`/`Fair`/`Poor`/`Closed`),
+    temperature + 24h delta, color-coded wind direction/speed status,
+    barometric pressure + trend, and top hunting/warning reasons.
+  - Wired stand selector dropdown to `fetch10DayHuntForecast()` with loading
+    and error states.
+  - Fixed pasted JSX syntax issues (`<Wind className={...} />`,
+    `<SitCard sit={day.morning} />`, `<SitCard sit={day.evening} />`) and
+    derived `loading` from `loadedStandId !== activeStand.id` to satisfy
+    React 19's `react-hooks/set-state-in-effect` ESLint rule.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+
+[2026-11-28] Layout Metadata Updates & Production Build Verification
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/app/layout.tsx
+  - Updated `metadata.title` to `"Livingston County Whitetail Predictor"`.
+  - Updated `metadata.description` to `"10-day whitetail deer movement and
+    stand forecast for Livingston County, Michigan"`.
+- changelog.txt
+  - Documented layout metadata updates and full production build verification.
+- agentreference.txt
+  - Marked `src/lib/weatherService.ts`, `src/app/page.tsx`, `src/app/layout.tsx`
+    metadata updates, and full build verification as completed.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — compiled cleanly with Next.js 16.4.6 (Turbopack) and
+  prerendered `/` and `/_not-found` with zero errors.

@@ -1,0 +1,170 @@
+================================================================================
+AGENT REFERENCE - Whitetail Prediction App (whitetail-prediction-app)
+Target Audience: Google Gemini Agent / Continuation Context
+Last Updated: 2026-11-28
+================================================================================
+
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+Name: whitetail-prediction-app
+Location: c:\whitetail-prediction-app
+Purpose:
+  A Next.js web application for predicting whitetail deer hunting sit quality
+  (Morning and Evening sits) in Livingston County, Michigan (Howell / Brighton
+  center: lat 42.6073, lon -83.9294).
+
+  The app combines 2026-2027 Michigan DNR Lower Peninsula deer season dates,
+  whitetail rut phases, weather dynamics (cold fronts, barometric pressure,
+  wind speed/direction, precipitation, snow cover), solar times, and
+  stand-specific wind/land-type profiles to produce 0-100 sit scores and
+  actionable hunting reasons.
+
+
+2. TECH STACK & INSTALLED PACKAGES
+--------------------------------------------------------------------------------
+Framework:      Next.js 16.4.6 (App Router, --src-dir layout)
+UI Library:     React 19.3.0 / React DOM 19.3.0
+Language:       TypeScript 5 (strict mode, path alias `@/*` -> `./src/*`)
+Styling:        Tailwind CSS 4.3.3 (`@tailwindcss/turbopack` 4.3.3)
+Linting:        ESLint 9 + `eslint-config-next` 16.4.6
+Domain Libs:    `suncalc` ^2.1.4 (solar/sunrise/sunset calculations)
+                `@types/suncalc` ^1.9.2 (devDependency)
+                `lucide-react` ^1.83.0 (UI icons)
+
+
+3. IMPORTANT AGENT / FRAMEWORK NOTES
+--------------------------------------------------------------------------------
+- Read `AGENTS.md` in the repository root: this project runs Next.js 16.4.6,
+  which has breaking changes relative to older Next.js versions. Check the
+  local docs in `node_modules/next/dist/docs/` before writing Next.js-specific
+  APIs (Route Handlers, Server Actions, caching, async params/headers, etc.).
+- Do not remove the managed `<!-- BEGIN:nextjs-agent-rules -->` block in
+  `AGENTS.md` (Next.js re-adds it on `next dev`).
+- Note on `suncalc` v2.1.4:
+  * Ships its own ESM types (`node_modules/suncalc/index.d.ts`) and has NO
+    default export — always use `import * as SunCalc from 'suncalc'` or named
+    imports (`import { getTimes } from 'suncalc'`), NOT `import SunCalc from 'suncalc'`.
+  * `SunCalc.getTimes()` types `sunrise` and `sunset` as `Date | null`, so
+    null-safe handling is required under TypeScript `strict: true`.
+- Client-side data fetching design:
+  * `src/app/page.tsx` is intended to be a Client Component (`'use client'`)
+    fetching live forecast data directly from Open-Meteo (public, CORS-enabled,
+    no API key required) via `fetch10DayHuntForecast()`.
+  * Keep `src/lib/weatherService.ts` free of Next.js server-only fetch options
+    (such as `next: { revalidate }`) so it runs cleanly in the browser.
+- Do not overwrite `src/lib/huntEngine.ts` or `src/lib/weatherService.ts`
+  unless explicitly requested; both are complete and verified.
+
+
+4. CURRENT PROJECT STATE (WHAT HAS BEEN DONE)
+--------------------------------------------------------------------------------
+Completed:
+  [x] Project root verified (`package.json`, `tsconfig.json`, `src/app/page.tsx`)
+      and confirmed clean (no leftover duplicate nested directory).
+  [x] Dependencies verified and `@types/suncalc` installed in `package.json`.
+  [x] Core scoring engine created at `src/lib/huntEngine.ts`.
+  [x] Weather & solar forecast service created at `src/lib/weatherService.ts`
+      (Open-Meteo 10-day + 1 past day hourly forecast + `suncalc` v2.1.4
+      sunrise/sunset sit windows -> `DayForecast[]`).
+  [x] Interactive client-side dashboard UI implemented in `src/app/page.tsx`
+      with 3 Livingston County stand presets (`DEFAULT_STANDS`), stand
+      selector, 10-day `DayForecast` cards, `SitCard` morning/evening panels,
+      wind-status highlighting, season/rut headers, and loading/error states.
+  [x] Root metadata updated in `src/app/layout.tsx` (`title`: "Livingston
+      County Whitetail Predictor", `description`: "10-day whitetail deer
+      movement and stand forecast for Livingston County, Michigan").
+  [x] Full build & quality verification completed:
+      * `npx tsc --noEmit` — passed with zero errors
+      * `npm run lint` — passed with zero errors
+      * `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack)
+  [x] `changelog.txt` and `agentreference.txt` updated to reflect current state.
+
+Potential Next Enhancements for Gemini Agent:
+  [ ] Add custom stand creation/editing persisted in `localStorage` so users
+      can define their own stands and safe/bad wind directions.
+  [ ] Add best-sit summary banner / prime-window filter or interactive wind
+      compass visualization.
+  [ ] Add automated unit tests for `src/lib/huntEngine.ts` (season dates, rut
+      phases, cold front scoring, blown-wind penalties).
+
+
+5. CORE ENGINE REFERENCE (`src/lib/huntEngine.ts`)
+--------------------------------------------------------------------------------
+Exported Types:
+  - `LandType`: `'public' | 'private'`
+  - `StandProfile`: `{ id, name, landType, safeWindDirections: number[], badWindDirections: number[] }`
+  - `SitForecast`: Morning/Evening scored forecast with weather metrics,
+    `windStatus` (`'Ideal' | 'Acceptable' | 'Blown'`), `rating`
+    (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`), `score` (0-100), and
+    `reasons` (capped at top 3).
+  - `DayForecast`: Full day wrapper containing `date`, `dayOfWeek`,
+    `seasonStatus`, `rutPhase`, `sunrise`, `sunset`, `morning`, `evening`.
+
+Exported Constants & Functions:
+  - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
+  - `degreesToCardinal(deg)`: Maps 0-360 degrees to 16-point compass string.
+  - `getMichiganSeason(date)`: 2026-2027 Michigan DNR Lower Peninsula rules:
+      * Oct 1 - Nov 14: Early Archery
+      * Nov 15 - Nov 30: Regular Firearm
+      * Dec 1 - Dec 3: Late Archery
+      * Dec 4 - Dec 6: December Firearm & Late Archery
+      * Dec 7 - Dec 31: Late Antlerless Firearm & Late Archery
+      * Jan 1: Closing Day (Late Archery & Antlerless)
+      * Jan 2 - Sep 30: Closed / Off-Season
+  - `getRutPhase(date)`: Returns rut phase name and base points (12 to 30).
+  - `calculateSitScore(params)`: Computes 0-100 sit score using:
+      1. Rut phase (up to 30 pts)
+      2. 24h temperature delta / cold front detection (up to 25 pts)
+      3. Barometric pressure & 6h trend (up to 15 pts)
+      4. Wind speed & stand direction alignment (up to 15 pts; -30 penalty
+         if within 30 deg of a `badWindDirections` entry)
+      5. Hunting pressure by day of week, opening day, and public/private land
+         (up to 15 pts)
+      6. Snow cover (+8 in Dec if >= 2") and precipitation (-18 if > 2.5mm,
+         +4 for light mist/flurries <= 1.0mm)
+    Ratings: Prime (>=78), Good (>=60), Fair (>=40), Poor (<40), Closed (0).
+
+
+6. WEATHER & SOLAR SERVICE REFERENCE (`src/lib/weatherService.ts`)
+--------------------------------------------------------------------------------
+Exported Function:
+  - `fetch10DayHuntForecast(stand: StandProfile): Promise<DayForecast[]>`
+
+Implementation Details:
+  - Fetches Open-Meteo `/v1/forecast` for `LIVINGSTON_COORDS` (`America/Detroit`,
+    `temperature_unit=fahrenheit`, `wind_speed_unit=mph`, `past_days=1`,
+    `forecast_days=10`).
+  - Hourly fields requested: `temperature_2m`, `precipitation_probability`,
+    `precipitation`, `snow_depth`, `surface_pressure`, `wind_speed_10m`,
+    `wind_direction_10m`.
+  - Iterates `dayIdx = 1..10` (index `0` provides prior-day hours for 24h
+    temperature deltas).
+  - Solar windows via `SunCalc.getTimes()` (null-safe fallbacks):
+      * Morning sit: sunrise - 30 min to sunrise + 180 min (sampled at ~8:00 AM)
+      * Evening sit: sunset - 150 min to sunset + 30 min (sampled at ~5:00 PM)
+  - Unit conversions: hPa -> inHg (`* 0.02953`), meters -> inches (`* 39.3701`).
+  - Returns 10 `DayForecast` objects ready for UI rendering.
+
+
+7. FILE MAP
+--------------------------------------------------------------------------------
+- `package.json` / `package-lock.json`  : Project config and dependencies
+- `tsconfig.json`                       : TypeScript configuration
+- `next.config.ts`                      : Next.js config
+- `eslint.config.mjs`                   : ESLint flat config
+- `AGENTS.md`                           : Next.js 16 agent instructions
+- `changelog.txt`                       : Chronological project changelog
+- `agentreference.txt`                  : This agent handoff/reference document
+- `src/lib/huntEngine.ts`               : Implemented whitetail scoring engine
+- `src/lib/weatherService.ts`           : Open-Meteo + SunCalc 10-day forecast loader
+- `src/app/layout.tsx`                  : Root App Router layout
+- `src/app/globals.css`                 : Global Tailwind CSS styles
+- `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
+
+
+8. VERIFICATION COMMANDS
+--------------------------------------------------------------------------------
+- Typecheck: `npx tsc --noEmit`
+- Lint:      `npm run lint`
+- Build:     `npm run build`
+- Dev:       `npm run dev`
