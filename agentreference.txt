@@ -359,7 +359,7 @@ Exported Constants & Functions:
 - `src/app/api/admin/users/[id]/route.ts`: `PATCH` admin-only user password reset & block/unblock
 - `src/app/api/admin/change-password/route.ts`: `POST` admin-only self password rotation
 - `src/components/Navbar.tsx`           : Shared top navigation bar (`/`, `/map`, `/guide`, & conditional `/admin`)
-- `src/components/Footer.tsx`           : Shared global footer (`Urban Cowboy Restorations` copyright & quick links)
+- `src/components/Footer.tsx`           : Shared global footer (`Urban Cowboy Restorations` copyright, `info@urbancowboy.us` contact & quick links)
 - `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins
 - `src/components/AuthModal.tsx`        : Sign In / Create Account / Forced Set-New-Password modal
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager

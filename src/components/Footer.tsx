@@ -3,7 +3,7 @@
 
 import React, { useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { BookOpen, ExternalLink, ShieldCheck } from 'lucide-react';
+import { BookOpen, ExternalLink, Mail, ShieldCheck } from 'lucide-react';
 import { MICHIGAN_DNR_REGULATIONS_URL } from '@/lib/huntEngine';
 
 const STATIC_BUILD_YEAR = 2026;
@@ -45,10 +45,17 @@ export function Footer() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium">
+          <a
+            href="mailto:info@urbancowboy.us"
+            className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 text-stone-400 hover:text-emerald-400 transition-colors"
+          >
+            <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Contact: info@urbancowboy.us</span>
+          </a>
           <Link
             href="/guide"
-            className="min-h-[36px] inline-flex items-center gap-1.5 text-stone-400 hover:text-emerald-300 transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 text-stone-400 hover:text-emerald-300 transition-colors"
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" />
             <span>How It Works</span>
@@ -57,7 +64,7 @@ export function Footer() {
             href={MICHIGAN_DNR_REGULATIONS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[36px] inline-flex items-center gap-1.5 text-stone-400 hover:text-emerald-300 transition-colors"
+            className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 text-stone-400 hover:text-emerald-300 transition-colors"
           >
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
             <span>Michigan DNR Deer Regs</span>
