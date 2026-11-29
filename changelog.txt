@@ -886,3 +886,22 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Add Contact Email (info@urbancowboy.us) to Global Footer
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/components/Footer.tsx
+  - Added a clickable `Contact: info@urbancowboy.us` (`mailto:info@urbancowboy.us`)
+    link with a `Mail` icon from `lucide-react`, matching emerald hover styling,
+    and touch-friendly mobile tap height (`min-h-[44px] sm:min-h-[36px]`)
+    alongside the existing footer links.
+- agentreference.txt
+  - Updated `src/components/Footer.tsx` File Map description to include the
+    `info@urbancowboy.us` contact link.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
