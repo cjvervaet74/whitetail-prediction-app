@@ -707,3 +707,49 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] How It Works & User Guide Page (/guide) & Top Navigation Link
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/app/guide/page.tsx
+  - Added static, dark-mode, mobile-responsive **How It Works & User Guide**
+    page (`/guide`) with canonical/OpenGraph metadata and quick action links to
+    `/` and `/map`.
+  - Documented the exact `huntEngine.ts` 0–100 sit scoring tiers (`Prime
+    78–100`, `Good 60–77`, `Fair 40–59`, `Poor 0–39`) and all 7 weighted
+    scoring categories matching live code thresholds:
+    1. Biological Rut & Seasonal Phase (`+12` to `+30 pts`, SLP/NLP/UP &
+       off-season scouting phases)
+    2. 24-Hour Temperature Delta & Cold Fronts (`+2` to `+25 pts`)
+    3. Barometric Pressure & 6-Hour Trend (`+5` to `+15 pts`, `±0.04 inHg/6h`)
+    4. Stand Wind Geometry, Speed & Gusts (`-35` to `+15 pts`, `30°` Bad / `35°`
+       Safe / gust penalties)
+    5. Hunting Pressure & Land Type (`+3` to `+15 pts`, Public vs. Private,
+       Opening Days, Off-Season mode)
+    6. Snow Cover & Precipitation (`-18` to `+12 pts`)
+    7. Solunar & Moon Phase Modifier (`-4` to `+8 pts` clamped)
+  - Added Live Data Sources (Open-Meteo Weather & Geocoding, SunCalc
+    Astronomical Engine), Michigan DNR Hunting Time Zones (`Zone A` +0m through
+    `Zone D` +18m, Central Time counties, direct DNR Deer Regs link), and a
+    4-step Quick-Start User Guide.
+
+Modified Files:
+- src/components/Navbar.tsx
+  - Added **How It Works** (`/guide`) link with `BookOpen` icon and emerald
+    active pill state next to **10-Day Forecast** (`/`) and **Hunt Map**
+    (`/map`).
+  - Upgraded mobile layout to a clean 3-column pill grid (`Forecast`,
+    `Hunt Map`, `Guide`, `min-h-[44px]`) below the brand on `< sm` screens and
+    a single inline row (`10-Day Forecast`, `Hunt Map`, `How It Works`) on
+    `sm:` and larger screens to prevent horizontal overflow on narrow phones.
+- agentreference.txt
+  - Updated the File Map with `src/app/guide/page.tsx` and the 3-route
+    `src/components/Navbar.tsx` navigation bar.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack;
+  `/guide` prerendered cleanly as a static route).

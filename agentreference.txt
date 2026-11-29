@@ -337,7 +337,7 @@ Exported Constants & Functions:
 - `src/app/api/auth/logout/route.ts`    : `POST` session cookie clearing
 - `src/app/api/auth/me/route.ts`        : `GET` active authenticated user lookup
 - `src/app/api/stands/route.ts`         : `GET` & `PUT` per-user cloud stand persistence
-- `src/components/Navbar.tsx`           : Shared top navigation bar (`/` & `/map`)
+- `src/components/Navbar.tsx`           : Shared top navigation bar (`/`, `/map`, & `/guide`)
 - `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins
 - `src/components/AuthModal.tsx`        : Sign In / Create Account modal with guest stand migration
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
@@ -347,6 +347,7 @@ Exported Constants & Functions:
 - `src/app/globals.css`                 : Global Tailwind CSS styles
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
 - `src/app/map/page.tsx`                : Interactive statewide Michigan Hunt Map (`'use client'`)
+- `src/app/guide/page.tsx`              : Static How It Works & User Guide (`/guide`, scoring breakdown & DNR rules)
 - `public/sw.js`                        : Offline app-shell & Open-Meteo network-first service worker
 - `public/icon-192.png`                 : PWA app icon (192x192, any + maskable)
 - `public/icon-512.png`                 : PWA app icon (512x512, any + maskable)
