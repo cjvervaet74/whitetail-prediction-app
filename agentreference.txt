@@ -138,22 +138,26 @@ Exported Types:
   - `StandProfile`: `{ id, name, countyId, areaId, locationLabel, lat, lon, landType, safeWindDirections: number[], badWindDirections: number[] }`
   - `WeatherConditionCategory`: `'clear' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'storm'`
   - `DailyWeatherSummary`: `{ conditionLabel, conditionCategory, highTempF, lowTempF, feelsLikeHighF, feelsLikeLowF, precipProbMax, precipInchesSum, snowfallInchesSum, maxGustsMph, snowDepthInches }`
+  - `LunarData`: `{ phaseName, illuminationPct, moonrise, moonset, overheadTransit, underfootTransit }`
+  - `SitLunarContext`: Per-sit lunar overlap timestamps & labels passed to `calculateSitScore()`
   - `SitForecast`: Morning/Evening scored forecast with full weather metrics
     (`tempF`, `feelsLikeF`, `tempDelta24h`, `pressureInHg`, `pressureTrend`,
     `windSpeedMph`, `windGustsMph`, `windDirDegrees`, `windCardinal`,
     `windStatus`, `conditionLabel`, `conditionCategory`, `cloudCoverPct`,
     `humidityPct`, `precipProb`, `precipInches`, `snowfallInches`,
-    `snowDepthInches`), `rating` (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`),
-    `score` (0-100), and `reasons` (capped at top 3).
+    `snowDepthInches`), `lunarHighlights`, optional `lunarEventBadge`,
+    `rating` (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`), `score`
+    (0-100), and `reasons` (up to 4).
   - `RutPhaseName`: `'Early Season' | 'Pre-Rut' | 'Peak Rut' | 'Post-Rut & Lockdown' | 'Late Season'`
   - `RutBiologyDetails`: `{ phaseName, basePoints, dateWindow, doeEstrusStatus, buckRutActivity, primaryBehavior, bestTimeOfDay }`
   - `DayForecast`: Full day wrapper containing `date`, `dayOfWeek`,
-    `seasonStatus`, `rutPhase`, `rutBiology`, `dailySummary`, `sunrise`,
-    `sunset`, `morning`, `evening`.
+    `seasonStatus`, `rutPhase`, `rutBiology`, `dailySummary`, `lunar`,
+    `sunrise`, `sunset`, `morning`, `evening`.
 
 Exported Constants & Functions:
   - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
   - `degreesToCardinal(deg)`: Maps 0-360 degrees to 16-point compass string.
+  - `getLunarPhaseName(phaseValue)`: Maps `0.0–1.0` lunar phase into 8 phases.
   - `decodeWmoWeatherCode(code)`: Maps standard WMO codes (0–99) to hunter-
     friendly sky/precip labels and `WeatherConditionCategory`.
   - `getMichiganSeason(date, region = 'SLP')`: 2026-2027 Michigan DNR rules
@@ -186,6 +190,12 @@ Exported Constants & Functions:
          (up to 15 pts; dynamic county label in weekend public land reason)
       6. Snow cover (+8 in Dec if >= 2") and precipitation (-18 if > 2.5mm,
          +4 for light mist/flurries <= 1.0mm)
+      7. Lunar & solunar transit modifiers (balanced -4 to +8 pts):
+         * +5 pts if Overhead Transit, Underfoot Transit, Moonrise, or Moonset
+           overlaps the sit window (`startTime - 30m` to `endTime + 30m`)
+         * +3 pts on dark nights (`illuminationPct <= 20`)
+         * -3 pts on bright moon nights (`illuminationPct >= 85`), or +2 pts
+           during Peak Rut
     Ratings: Prime (>=78), Good (>=60), Fair (>=40), Poor (<40), Closed (0).
 
 
@@ -203,9 +213,13 @@ Exported Constants & Functions:
     apparent_temperature_max,apparent_temperature_min,
     precipitation_probability_max,precipitation_sum,snowfall_sum,
     wind_gusts_10m_max`.
-  - Solar windows via `SunCalc.getTimes(dateObj, lat, lon)` (null-safe):
+  - Solar windows via `SunCalc.getTimes(dateObj, lat, lon, 0, utcOffsetMinutes)` (null-safe):
       * Morning sit: sunrise - 30 min to sunrise + 180 min (sampled at ~8:00 AM)
       * Evening sit: sunset - 150 min to sunset + 30 min (sampled at ~5:00 PM)
+  - Lunar intelligence via `SunCalc.getMoonIllumination()`,
+    `SunCalc.getMoonTimes(dateObj, lat, lon, utcOffsetMinutes)`, and a 10-minute
+    `SunCalc.getMoonPosition()` altitude-scan fallback for Overhead/Underfoot
+    meridian transits.
   - Resolves `UP`/`NLP`/`SLP` region from `stand.countyId` for
     `getMichiganSeason()`, `getRutPhase()`, and `getRutBiologyDetails()`.
   - Unit conversions: hPa -> inHg (`* 0.02953`), meters -> inches (`* 39.3701`),

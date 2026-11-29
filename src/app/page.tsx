@@ -27,10 +27,12 @@ import {
   CloudLightning,
   Droplets,
   Umbrella,
+  Moon,
 } from 'lucide-react';
 import {
   DailyWeatherSummary,
   DayForecast,
+  LunarData,
   RutBiologyDetails,
   RutPhaseName,
   SitForecast,
@@ -155,6 +157,33 @@ function DailyWeatherStrip({ summary }: { summary: DailyWeatherSummary }) {
   );
 }
 
+function DailyLunarStrip({ lunar }: { lunar: LunarData }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2 mb-4 text-xs">
+      <div className="inline-flex items-center gap-1.5 font-semibold text-indigo-200 px-2.5 py-1.5 rounded-lg bg-indigo-950/35 border border-indigo-800/50">
+        <Moon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+        <span className="leading-snug">
+          {lunar.phaseName} • <strong className="text-white">{lunar.illuminationPct}%</strong> Illum.
+        </span>
+      </div>
+
+      <div className="inline-flex items-center gap-1.5 text-stone-300 px-2.5 py-1.5 rounded-lg bg-indigo-950/20 border border-indigo-900/40">
+        <span className="leading-snug">
+          Rise <strong className="text-stone-100">{lunar.moonrise}</strong> • Set{' '}
+          <strong className="text-stone-100">{lunar.moonset}</strong>
+        </span>
+      </div>
+
+      <div className="inline-flex items-center gap-1.5 text-stone-300 px-2.5 py-1.5 rounded-lg bg-indigo-950/20 border border-indigo-900/40 sm:col-span-2 lg:col-span-1">
+        <span className="leading-snug">
+          Overhead <strong className="text-indigo-200">{lunar.overheadTransit}</strong> • Underfoot{' '}
+          <strong className="text-indigo-200">{lunar.underfootTransit}</strong>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function RutIntelPanel({ biology }: { biology: RutBiologyDetails }) {
   const isHighRut = biology.phaseName === 'Peak Rut' || biology.phaseName === 'Pre-Rut';
 
@@ -267,6 +296,13 @@ function SitCard({ sit }: { sit: SitForecast }) {
 
       {sit.rating !== 'Closed' && (
         <>
+          {sit.lunarEventBadge && (
+            <div className="mb-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-950/60 border border-indigo-700/60 text-indigo-200 text-xs font-semibold">
+              <Moon className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+              <span className="leading-snug">{sit.lunarEventBadge}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs text-stone-200 bg-stone-950/65 border border-stone-800/70 p-2.5 rounded-md mb-3">
             {/* 1. Temp & 24h Delta + Feels Like */}
             <div className="flex items-start gap-1.5 min-w-0">
@@ -642,6 +678,7 @@ export default function MichiganHuntDashboard() {
                 </div>
 
                 <DailyWeatherStrip summary={day.dailySummary} />
+                <DailyLunarStrip lunar={day.lunar} />
                 <RutIntelPanel biology={day.rutBiology} />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">

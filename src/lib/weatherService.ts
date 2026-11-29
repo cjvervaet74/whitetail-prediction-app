@@ -5,7 +5,9 @@ import {
   StandProfile,
   DayForecast,
   DailyWeatherSummary,
+  LunarData,
   decodeWmoWeatherCode,
+  getLunarPhaseName,
   getMichiganSeason,
   getRutBiologyDetails,
   getRutPhase,
@@ -51,13 +53,127 @@ function formatTime(date: Date, timeZone: string): string {
   });
 }
 
+/**
+ * Returns the UTC offset in minutes (positive east of UTC, e.g. -300 for EST, -240 for EDT)
+ * for a given date and IANA time zone.
+ */
+function getUtcOffsetMinutes(date: Date, timeZone: string, fallbackMinutes: number): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      timeZoneName: 'shortOffset',
+    }).formatToParts(date);
+    const tzPart = parts.find((p) => p.type === 'timeZoneName')?.value;
+    if (!tzPart) return fallbackMinutes;
+    const match = tzPart.match(/GMT([+-])(\d{1,2})(?::?(\d{2}))?/);
+    if (!match) return fallbackMinutes;
+    const sign = match[1] === '+' ? 1 : -1;
+    const hours = Number.parseInt(match[2], 10);
+    const mins = match[3] ? Number.parseInt(match[3], 10) : 0;
+    return sign * (hours * 60 + mins);
+  } catch {
+    return fallbackMinutes;
+  }
+}
+
+function formatOffsetString(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const abs = Math.abs(offsetMinutes);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${sign}${hh}:${mm}`;
+}
+
+/**
+ * Scans SunCalc.getMoonPosition in 10-minute increments across the local civil day
+ * to pinpoint exact peak altitude (Overhead Transit) and trough altitude (Underfoot Transit)
+ * as a rock-solid fallback whenever meridian transits wrap past midnight.
+ */
+function scanMoonTransitsFallback(
+  localMidnight: Date,
+  lat: number,
+  lon: number
+): { overhead: Date; underfoot: Date } {
+  let maxAlt = -Infinity;
+  let minAlt = Infinity;
+  let overhead = localMidnight;
+  let underfoot = localMidnight;
+
+  const startMs = localMidnight.getTime();
+  for (let mins = 0; mins < 24 * 60; mins += 10) {
+    const sample = new Date(startMs + mins * 60000);
+    const pos = SunCalc.getMoonPosition(sample, lat, lon);
+    if (pos.altitude > maxAlt) {
+      maxAlt = pos.altitude;
+      overhead = sample;
+    }
+    if (pos.altitude < minAlt) {
+      minAlt = pos.altitude;
+      underfoot = sample;
+    }
+  }
+
+  return { overhead, underfoot };
+}
+
+function computeDailyLunar(
+  dateStr: string,
+  dateObj: Date,
+  lat: number,
+  lon: number,
+  timeZone: string,
+  utcOffsetMinutes: number
+): {
+  lunarData: LunarData;
+  overheadDate: Date;
+  underfootDate: Date;
+  moonriseDate?: Date;
+  moonsetDate?: Date;
+} {
+  const illum = SunCalc.getMoonIllumination(dateObj);
+  const illuminationPct = Math.round(illum.fraction * 100);
+  const phaseName = getLunarPhaseName(illum.phase);
+
+  const moonTimes = SunCalc.getMoonTimes(dateObj, lat, lon, utcOffsetMinutes);
+  const moonriseDate = moonTimes.rise;
+  const moonsetDate = moonTimes.set;
+
+  let overheadDate = moonTimes.transit;
+  let underfootDate = moonTimes.lowerTransit;
+
+  if (!overheadDate || !underfootDate) {
+    const offsetStr = formatOffsetString(utcOffsetMinutes);
+    const localMidnight = new Date(`${dateStr}T00:00:00${offsetStr}`);
+    const scanned = scanMoonTransitsFallback(localMidnight, lat, lon);
+    overheadDate = overheadDate ?? scanned.overhead;
+    underfootDate = underfootDate ?? scanned.underfoot;
+  }
+
+  const lunarData: LunarData = {
+    phaseName,
+    illuminationPct,
+    moonrise: moonriseDate ? formatTime(moonriseDate, timeZone) : 'None today',
+    moonset: moonsetDate ? formatTime(moonsetDate, timeZone) : 'None today',
+    overheadTransit: formatTime(overheadDate, timeZone),
+    underfootTransit: formatTime(underfootDate, timeZone),
+  };
+
+  return {
+    lunarData,
+    overheadDate,
+    underfootDate,
+    moonriseDate,
+    moonsetDate,
+  };
+}
+
 export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayForecast[]> {
   const lat = Number.isFinite(stand.lat) ? stand.lat : LIVINGSTON_COORDS.lat;
   const lon = Number.isFinite(stand.lon) ? stand.lon : LIVINGSTON_COORDS.lon;
   const county = getCountyById(stand.countyId);
   const region: MichiganRegion = county?.region ?? 'SLP';
   const timeZone = getMichiganTimeZone(stand.countyId);
-  const fallbackOffset = timeZone === 'America/Chicago' ? '-06:00' : '-05:00';
+  const fallbackOffsetMinutes = timeZone === 'America/Chicago' ? -360 : -300;
 
   const url = new URL('https://api.open-meteo.com/v1/forecast');
   url.searchParams.set('latitude', lat.toString());
@@ -96,16 +212,22 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
   for (let dayIdx = 1; dayIdx <= 10; dayIdx++) {
     const baseHourIdx = dayIdx * 24;
     const dateStr = hourly.time[baseHourIdx].split('T')[0];
-    const dateObj = new Date(`${dateStr}T12:00:00${fallbackOffset}`);
+    const probeDate = new Date(`${dateStr}T12:00:00Z`);
+    const utcOffsetMinutes = getUtcOffsetMinutes(probeDate, timeZone, fallbackOffsetMinutes);
+    const offsetStr = formatOffsetString(utcOffsetMinutes);
+    const dateObj = new Date(`${dateStr}T12:00:00${offsetStr}`);
 
-    const sunTimes = SunCalc.getTimes(dateObj, lat, lon);
-    const sunrise = sunTimes.sunrise ?? new Date(`${dateStr}T07:30:00${fallbackOffset}`);
-    const sunset = sunTimes.sunset ?? new Date(`${dateStr}T17:30:00${fallbackOffset}`);
+    const sunTimes = SunCalc.getTimes(dateObj, lat, lon, 0, utcOffsetMinutes);
+    const sunrise = sunTimes.sunrise ?? new Date(`${dateStr}T07:30:00${offsetStr}`);
+    const sunset = sunTimes.sunset ?? new Date(`${dateStr}T17:30:00${offsetStr}`);
 
     const morningStart = new Date(sunrise.getTime() - 30 * 60000);
     const morningEnd = new Date(sunrise.getTime() + 180 * 60000);
     const eveningStart = new Date(sunset.getTime() - 150 * 60000);
     const eveningEnd = new Date(sunset.getTime() + 30 * 60000);
+
+    const { lunarData, overheadDate, underfootDate, moonriseDate, moonsetDate } =
+      computeDailyLunar(dateStr, dateObj, lat, lon, timeZone, utcOffsetMinutes);
 
     // Sample Morning Sit (~8:00 AM local -> offset +8)
     const amIdx = baseHourIdx + 8;
@@ -119,6 +241,19 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
 
     const amSnowDepth = metersToInches(hourly.snow_depth[amIdx]);
     const pmSnowDepth = metersToInches(hourly.snow_depth[pmIdx]);
+
+    const sharedLunarEvents = {
+      phaseName: lunarData.phaseName,
+      illuminationPct: lunarData.illuminationPct,
+      overheadTransitMs: overheadDate.getTime(),
+      overheadTransitLabel: lunarData.overheadTransit,
+      underfootTransitMs: underfootDate.getTime(),
+      underfootTransitLabel: lunarData.underfootTransit,
+      moonriseMs: moonriseDate?.getTime(),
+      moonriseLabel: moonriseDate ? lunarData.moonrise : undefined,
+      moonsetMs: moonsetDate?.getTime(),
+      moonsetLabel: moonsetDate ? lunarData.moonset : undefined,
+    };
 
     const morning = calculateSitScore({
       date: dateObj,
@@ -141,6 +276,11 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
       precipMm: hourly.precipitation[amIdx] ?? 0,
       snowfallCm: hourly.snowfall[amIdx] ?? 0,
       snowDepthInches: amSnowDepth,
+      lunar: {
+        ...sharedLunarEvents,
+        sitStartMs: morningStart.getTime(),
+        sitEndMs: morningEnd.getTime(),
+      },
       stand,
     });
 
@@ -165,6 +305,11 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
       precipMm: hourly.precipitation[pmIdx] ?? 0,
       snowfallCm: hourly.snowfall[pmIdx] ?? 0,
       snowDepthInches: pmSnowDepth,
+      lunar: {
+        ...sharedLunarEvents,
+        sitStartMs: eveningStart.getTime(),
+        sitEndMs: eveningEnd.getTime(),
+      },
       stand,
     });
 
@@ -203,6 +348,7 @@ export async function fetch10DayHuntForecast(stand: StandProfile): Promise<DayFo
       rutPhase: getRutPhase(dateObj, region).name,
       rutBiology: getRutBiologyDetails(dateObj, region),
       dailySummary,
+      lunar: lunarData,
       sunrise: formatTime(sunrise, timeZone),
       sunset: formatTime(sunset, timeZone),
       morning,

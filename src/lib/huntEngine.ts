@@ -40,6 +40,15 @@ export interface DailyWeatherSummary {
   snowDepthInches: number;
 }
 
+export interface LunarData {
+  phaseName: string;
+  illuminationPct: number;
+  moonrise: string;
+  moonset: string;
+  overheadTransit: string;
+  underfootTransit: string;
+}
+
 export interface SitForecast {
   period: 'Morning' | 'Evening';
   startTime: string;
@@ -64,6 +73,8 @@ export interface SitForecast {
   precipInches: number;
   snowfallInches: number;
   snowDepthInches: number;
+  lunarHighlights: string[];
+  lunarEventBadge?: string;
   reasons: string[];
 }
 
@@ -95,6 +106,7 @@ export interface DayForecast {
   rutPhase: string;
   rutBiology: RutBiologyDetails;
   dailySummary: DailyWeatherSummary;
+  lunar: LunarData;
   sunrise: string;
   sunset: string;
   morning: SitForecast;
@@ -111,6 +123,17 @@ export function degreesToCardinal(deg: number): string {
   const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   const idx = Math.round(((deg % 360) / 22.5)) % 16;
   return dirs[idx];
+}
+
+export function getLunarPhaseName(phaseValue: number): string {
+  if (phaseValue < 0.03 || phaseValue >= 0.97) return 'New Moon';
+  if (phaseValue < 0.22) return 'Waxing Crescent';
+  if (phaseValue < 0.28) return 'First Quarter';
+  if (phaseValue < 0.47) return 'Waxing Gibbous';
+  if (phaseValue < 0.53) return 'Full Moon';
+  if (phaseValue < 0.72) return 'Waning Gibbous';
+  if (phaseValue < 0.78) return 'Last Quarter';
+  return 'Waning Crescent';
 }
 
 export function decodeWmoWeatherCode(code: number): {
@@ -414,6 +437,21 @@ export function getRutPhase(
   };
 }
 
+export interface SitLunarContext {
+  phaseName: string;
+  illuminationPct: number;
+  sitStartMs: number;
+  sitEndMs: number;
+  overheadTransitMs?: number;
+  overheadTransitLabel?: string;
+  underfootTransitMs?: number;
+  underfootTransitLabel?: string;
+  moonriseMs?: number;
+  moonriseLabel?: string;
+  moonsetMs?: number;
+  moonsetLabel?: string;
+}
+
 export function calculateSitScore(params: {
   date: Date;
   period: 'Morning' | 'Evening';
@@ -434,6 +472,7 @@ export function calculateSitScore(params: {
   precipMm: number;
   snowfallCm: number;
   snowDepthInches: number;
+  lunar?: SitLunarContext;
   stand: StandProfile;
 }): SitForecast {
   const county = getCountyById(params.stand.countyId);
@@ -474,6 +513,7 @@ export function calculateSitScore(params: {
       precipInches,
       snowfallInches,
       snowDepthInches: Number(params.snowDepthInches.toFixed(1)),
+      lunarHighlights: [],
       reasons: ['Michigan DNR deer season is closed on this date.'],
     };
   }
@@ -590,6 +630,82 @@ export function calculateSitScore(params: {
     reasons.push(`Light mist/flurries encourage daytime browsing.`);
   }
 
+  // 7. Lunar & Solunar Transit Modifiers (balanced -4 to +8 pts)
+  const lunarHighlights: string[] = [];
+  let lunarEventBadge: string | undefined;
+
+  if (params.lunar) {
+    let lunarDelta = 0;
+    const windowStart = params.lunar.sitStartMs - 30 * 60000;
+    const windowEnd = params.lunar.sitEndMs + 30 * 60000;
+    const isInWindow = (ts?: number) =>
+      typeof ts === 'number' && ts >= windowStart && ts <= windowEnd;
+    const periodLower = params.period.toLowerCase();
+
+    const transitChecks: Array<{
+      ms?: number;
+      timeLabel?: string;
+      badgePrefix: string;
+      reasonText: (time: string) => string;
+    }> = [
+      {
+        ms: params.lunar.overheadTransitMs,
+        timeLabel: params.lunar.overheadTransitLabel,
+        badgePrefix: 'Overhead Transit',
+        reasonText: (t) => `Overhead lunar transit at ${t} aligns with ${periodLower} sit movement.`,
+      },
+      {
+        ms: params.lunar.underfootTransitMs,
+        timeLabel: params.lunar.underfootTransitLabel,
+        badgePrefix: 'Underfoot Transit',
+        reasonText: (t) => `Underfoot lunar transit at ${t} aligns with ${periodLower} sit movement.`,
+      },
+      {
+        ms: params.lunar.moonriseMs,
+        timeLabel: params.lunar.moonriseLabel,
+        badgePrefix: 'Moonrise',
+        reasonText: (t) => `Moonrise at ${t} sparks ${periodLower} solunar feeding activity.`,
+      },
+      {
+        ms: params.lunar.moonsetMs,
+        timeLabel: params.lunar.moonsetLabel,
+        badgePrefix: 'Moonset',
+        reasonText: (t) => `Moonset at ${t} aligns with ${periodLower} sit movement.`,
+      },
+    ];
+
+    const matchedEvent = transitChecks.find((ev) => isInWindow(ev.ms) && ev.timeLabel);
+    if (matchedEvent && matchedEvent.timeLabel) {
+      lunarDelta += 5;
+      lunarEventBadge = `${matchedEvent.badgePrefix} ${matchedEvent.timeLabel} • +5 pts`;
+      const msg = matchedEvent.reasonText(matchedEvent.timeLabel);
+      lunarHighlights.push(msg);
+      reasons.push(msg);
+    }
+
+    const rutBiology = getRutBiologyDetails(params.date, region);
+    if (params.lunar.illuminationPct <= 20) {
+      lunarDelta += 3;
+      const msg = `Dark night (${params.lunar.illuminationPct}% moon illum.) limits nocturnal feeding, boosting daylight movement.`;
+      lunarHighlights.push(msg);
+      reasons.push(msg);
+    } else if (params.lunar.illuminationPct >= 85) {
+      if (rutBiology.phaseName === 'Peak Rut') {
+        lunarDelta += 2;
+        const msg = `Bright moon (${params.lunar.illuminationPct}% illum.) favors overnight feeding and midday rut cruising.`;
+        lunarHighlights.push(msg);
+        reasons.push(msg);
+      } else {
+        lunarDelta -= 3;
+        const msg = `Bright moon (${params.lunar.illuminationPct}% illum.) favors overnight feeding, shifting peak activity toward midday (10 AM–2 PM).`;
+        lunarHighlights.push(msg);
+        reasons.push(msg);
+      }
+    }
+
+    score += Math.max(-4, Math.min(8, lunarDelta));
+  }
+
   const finalScore = Math.max(0, Math.min(100, Math.round(score)));
 
   let rating: SitForecast['rating'] = 'Fair';
@@ -622,6 +738,8 @@ export function calculateSitScore(params: {
     precipInches,
     snowfallInches,
     snowDepthInches: Number(params.snowDepthInches.toFixed(1)),
-    reasons: reasons.slice(0, 3),
+    lunarHighlights,
+    lunarEventBadge,
+    reasons: reasons.slice(0, 4),
   };
 }

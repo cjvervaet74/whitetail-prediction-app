@@ -357,3 +357,41 @@ Verification:
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack,
   including `/manifest.webmanifest`).
+
+[2026-11-28] Lunar / Moon Phase & Solunar Transit Intelligence
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/huntEngine.ts
+  - Added `LunarData` (`phaseName`, `illuminationPct`, `moonrise`, `moonset`,
+    `overheadTransit`, `underfootTransit`) and `SitLunarContext` interfaces,
+    and attached `lunar` to `DayForecast` plus `lunarHighlights` and
+    `lunarEventBadge` to `SitForecast`.
+  - Added `getLunarPhaseName(phaseValue)` mapping `0.0–1.0` to all 8 standard
+    lunar phases (New Moon through Waning Crescent).
+  - Integrated balanced lunar scoring modifiers (`-4` to `+8` pts) in
+    `calculateSitScore()`:
+    * Major solunar overlap (`+5 pts`) when Overhead Transit, Underfoot
+      Transit, Moonrise, or Moonset falls within `startTime - 30m` to
+      `endTime + 30m`, emitting a `lunarEventBadge` and reason bullet.
+    * Dark Night / New Moon boost (`+3 pts`) when `illuminationPct <= 20`.
+    * Bright Full Moon shift (`-3 pts`, or `+2 pts` during Peak Rut) when
+      `illuminationPct >= 85`, noting overnight feeding & midday rut cruising.
+- src/lib/weatherService.ts
+  - Computed daily lunar illumination (`SunCalc.getMoonIllumination`),
+    DST-aware local moonrise/moonset & meridian transits (`SunCalc.getMoonTimes`
+    with exact UTC offset), plus a 10-minute `SunCalc.getMoonPosition` altitude
+    scan fallback for Overhead and Underfoot transit edge cases.
+  - Passed lunar sit timestamps into `calculateSitScore()` and attached
+    `lunar: LunarData` to each `DayForecast`.
+- src/app/page.tsx
+  - Added `DailyLunarStrip` to every daily forecast card displaying Moon icon,
+    Phase Name & Illumination %, Moonrise/Moonset, and Overhead/Underfoot
+    Transit times.
+  - Added compact per-sit solunar transit/rise/set badges inside `SitCard`
+    when a lunar event overlaps the sit window.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
