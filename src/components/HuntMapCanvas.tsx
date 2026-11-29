@@ -163,7 +163,7 @@ export default function HuntMapCanvas({
 
   const initialCenterRef = useRef<[number, number]>(initialCenter);
   const initialZoomRef = useRef<number>(initialZoom);
-  const initialTileStyleRef = useRef<HuntMapLayerStyle>(tileStyle);
+  const activeTileStyleRef = useRef<HuntMapLayerStyle>(tileStyle);
 
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onSelectPinRef = useRef(onSelectPin);
@@ -186,7 +186,7 @@ export default function HuntMapCanvas({
     isPlacingPinRef.current = isPlacingPin;
   }, [isPlacingPin]);
 
-  // Initialize Leaflet map once
+  // Initialize Leaflet map strictly once on mount
   useEffect(() => {
     const el = containerRef.current;
     if (!el || mapRef.current) return;
@@ -200,7 +200,7 @@ export default function HuntMapCanvas({
     });
 
     const tileGroup = L.layerGroup().addTo(map);
-    addTileLayersForStyle(tileGroup, initialTileStyleRef.current);
+    addTileLayersForStyle(tileGroup, activeTileStyleRef.current);
 
     const markersLayer = L.layerGroup().addTo(map);
 
@@ -229,11 +229,21 @@ export default function HuntMapCanvas({
     map.on('zoomend', scheduleBoundsEmit);
     map.on('click', handleMapClick);
 
+    // Keep Leaflet viewport synced whenever container dimensions shift
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        mapRef.current?.invalidateSize({ animate: false });
+      });
+      resizeObserver.observe(el);
+    }
+
     // Emit initial viewport bounds right away so pins populate immediately
     onBoundsChangeRef.current(extractBounds(map));
 
     return () => {
       if (debounceTimer) clearTimeout(debounceTimer);
+      resizeObserver?.disconnect();
       map.off('moveend', scheduleBoundsEmit);
       map.off('zoomend', scheduleBoundsEmit);
       map.off('click', handleMapClick);
@@ -246,12 +256,31 @@ export default function HuntMapCanvas({
     };
   }, []);
 
-  // Switch Dark Map / Topo / Satellite tile layers cleanly
+  // Switch Dark Map / Topo / Satellite tile layers ONLY when tileStyle actually changes
   useEffect(() => {
     const tileGroup = tileGroupRef.current;
-    if (!tileGroup) return;
+    if (!tileGroup || activeTileStyleRef.current === tileStyle) return;
+    activeTileStyleRef.current = tileStyle;
     addTileLayersForStyle(tileGroup, tileStyle);
   }, [tileStyle]);
+
+  // Refresh Leaflet layout whenever Drop Pin mode or drawers shift viewport layout
+  const hasDroppedPin = droppedPin !== null;
+  const hasSelectedPin = selectedPinId !== null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const rafId = requestAnimationFrame(() => {
+      map.invalidateSize({ animate: false });
+    });
+    const timerId = setTimeout(() => {
+      map.invalidateSize({ animate: false });
+    }, 60);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
+  }, [isPlacingPin, hasDroppedPin, hasSelectedPin]);
 
   // Smoothly fly to recenter target when requested
   useEffect(() => {
@@ -329,13 +358,19 @@ export default function HuntMapCanvas({
     }
   }, [pins, selectedPinId]);
 
+  // IMPORTANT: Keep `containerRef` className static so React never overwrites
+  // Leaflet's imperative `.leaflet-container` classes when `isPlacingPin` toggles.
   return (
     <div
-      ref={containerRef}
-      className={`w-full h-full bg-stone-900 z-0 ${
-        isPlacingPin ? 'cursor-crosshair map-placing-pin' : ''
+      className={`w-full h-full bg-stone-900 relative z-0 ${
+        isPlacingPin ? 'leaflet-crosshair-mode' : ''
       }`}
-      aria-label="Interactive Michigan Whitetail Hunting Forecast Map"
-    />
+    >
+      <div
+        ref={containerRef}
+        className="w-full h-full"
+        aria-label="Interactive Michigan Whitetail Hunting Forecast Map"
+      />
+    </div>
   );
 }

@@ -605,3 +605,33 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-29] Fix Map Tiles Disappearing When Toggling "Drop Pin" Mode
+--------------------------------------------------------------------------------
+
+Root Cause:
+- Dynamic `className` toggled directly on Leaflet's mounted `containerRef`
+  `div` caused React to overwrite Leaflet's imperative `.leaflet-container`
+  classes whenever `isPlacingPin` changed, collapsing the tile pane until
+  page refresh.
+
+Modified Files:
+- src/components/HuntMapCanvas.tsx
+  - Isolated Leaflet's mount `div` (`ref={containerRef}`) with a permanent
+    static `className="w-full h-full"` inside an outer wrapper `div` that
+    receives `.leaflet-crosshair-mode` when `isPlacingPin` is active, so React
+    never strips Leaflet's internal container classes.
+  - Guarded the basemap tile-layer `useEffect` with `activeTileStyleRef` so
+    tile layers are strictly rebuilt only when `tileStyle` (`dark`/`topo`/
+    `satellite`) changes—never on `isPlacingPin` or `droppedPin` toggles.
+  - Added a `ResizeObserver` plus `requestAnimationFrame`/`setTimeout`
+    `map.invalidateSize({ animate: false })` calls whenever `isPlacingPin` or
+    drawers/banners shift the map layout.
+- src/app/globals.css
+  - Updated crosshair cursor selector to `.leaflet-crosshair-mode` targeting
+    child `.leaflet-container`, `.leaflet-grab`, and `.leaflet-interactive`.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

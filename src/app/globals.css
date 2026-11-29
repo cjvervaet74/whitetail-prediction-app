@@ -29,9 +29,9 @@ body {
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
 }
 
-.map-placing-pin,
-.map-placing-pin .leaflet-grab,
-.map-placing-pin .leaflet-interactive {
+.leaflet-crosshair-mode .leaflet-container,
+.leaflet-crosshair-mode .leaflet-grab,
+.leaflet-crosshair-mode .leaflet-interactive {
   cursor: crosshair !important;
 }
 

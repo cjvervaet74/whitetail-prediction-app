@@ -285,8 +285,11 @@ Exported Constants & Functions:
     * `topo`: OpenTopoMap (`{s}.tile.opentopomap.org`, `maxZoom: 17`)
     * `satellite`: Esri World Imagery + `World_Boundaries_and_Places` labels
   - Custom Map Pin Stand Creation (`isPlacingPin`, `droppedPin`,
-    `onMapClickForPin`): toggling **"Drop Pin"** switches the cursor to
-    crosshair, taps place a pulsing draggable marker (fine-tunable on
+    `onMapClickForPin`): toggling **"Drop Pin"** applies `.leaflet-crosshair-mode`
+    on an outer wrapper `div` (keeping Leaflet's mounted `containerRef`
+    `className` strictly static so React never wipes `.leaflet-container`),
+    calls `map.invalidateSize({ animate: false })` via `ResizeObserver` and
+    layout effects, places a pulsing draggable marker (fine-tunable on
     Satellite View via `dragend`), auto-detects nearest county/DNR zone via
     `findNearestMichiganCounty()` and public-land proximity via
     `findNearbyPublicLand()`, and saves directly to `/api/stands` or
