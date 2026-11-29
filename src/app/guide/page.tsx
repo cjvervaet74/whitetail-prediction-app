@@ -463,14 +463,15 @@ export default function GuidePage() {
                   </div>
                 </div>
                 <span className="shrink-0 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold font-mono">
-                  −18 to +12 pts
+                  −28 to +12 pts
                 </span>
               </div>
 
               <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
-                December snowpack forces deer onto high-carbohydrate food sources, while light mist
-                or gentle flurries keep deer relaxed and browsing. Heavy rain suppresses movement and
-                visibility across the board.
+                December snowpack and active snowfall concentrate deer on high-carbohydrate food
+                sources, while pre-front dry windows stay unpenalized. Steady moderate rain and
+                heavy soaking downpours apply steep penalties so wet sits realistically drop in
+                score instead of being masked by wind or barometer bonuses.
               </p>
 
               <div className="rounded-lg bg-stone-950/70 border border-stone-800/80 divide-y divide-stone-800/70 text-xs">
@@ -482,15 +483,27 @@ export default function GuidePage() {
                 </div>
                 <div className="flex items-center justify-between px-3 py-2">
                   <span className="text-stone-200 font-medium">
-                    Light mist or flurries (&gt; 0 to ≤ 1.0 mm / 0.04&quot;)
+                    Active snowfall (&gt; 0&quot; snow during sit)
                   </span>
                   <span className="font-mono font-bold text-emerald-400 shrink-0 ml-2">+4 pts</span>
                 </div>
                 <div className="flex items-center justify-between px-3 py-2">
-                  <span className="text-red-300 font-medium">
-                    Heavy rain / precipitation (&gt; 2.5 mm / 0.10&quot;)
+                  <span className="text-stone-200 font-medium">
+                    Light mist / passing drizzle (&lt; 0.02&quot; &amp; &lt; 65% vs. light showers)
                   </span>
-                  <span className="font-mono font-bold text-red-400 shrink-0 ml-2">−18 pts</span>
+                  <span className="font-mono font-bold text-amber-300 shrink-0 ml-2">+2 / −3 pts</span>
+                </div>
+                <div className="flex items-center justify-between px-3 py-2">
+                  <span className="text-amber-300 font-medium">
+                    Steady moderate rain (≥ 0.06&quot; &amp; ≥ 65% prob, or WMO 63/81)
+                  </span>
+                  <span className="font-mono font-bold text-amber-400 shrink-0 ml-2">−16 pts</span>
+                </div>
+                <div className="flex items-center justify-between px-3 py-2">
+                  <span className="text-red-300 font-medium">
+                    Heavy / soaking rain (≥ 0.15&quot; or WMO 65/82/95–99)
+                  </span>
+                  <span className="font-mono font-bold text-red-400 shrink-0 ml-2">−28 pts</span>
                 </div>
               </div>
             </article>

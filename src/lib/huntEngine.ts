@@ -869,17 +869,40 @@ export function calculateSitScore(params: {
     }
   }
 
-  // 6. Precipitation & Snow Cover Modifiers
+  // 6. Precipitation & Snow Cover Modifiers (-28 to +12 pts)
+  const HEAVY_RAIN_WMO_CODES = new Set([65, 82, 95, 96, 99]);
+  const MODERATE_RAIN_WMO_CODES = new Set([63, 81]);
+  const isActiveSnow =
+    (snowfallInches > 0 || decodedWeather.category === 'snow') &&
+    !HEAVY_RAIN_WMO_CODES.has(params.weatherCode);
+
   if (params.snowDepthInches >= 2 && month === 12) {
     score += 8;
     reasons.push(`Snow cover (${params.snowDepthInches.toFixed(1)}") concentrates deer on food sources.`);
   }
-  if (params.precipMm > 2.5) {
-    score -= 18;
-    reasons.push(`Heavy precipitation suppresses movement and visibility.`);
-  } else if (params.precipMm > 0 && params.precipMm <= 1.0) {
+
+  if (isActiveSnow) {
     score += 4;
-    reasons.push(`Light mist/flurries encourage daytime browsing.`);
+    reasons.push(`Active snowfall encourages daytime movement and feeding.`);
+  } else if (precipInches >= 0.15 || HEAVY_RAIN_WMO_CODES.has(params.weatherCode)) {
+    score -= 28;
+    reasons.push(`Heavy rain suppresses daylight movement and pushes deer into dense thermal cover.`);
+  } else if (
+    (precipInches >= 0.06 && params.precipProb >= 65) ||
+    MODERATE_RAIN_WMO_CODES.has(params.weatherCode)
+  ) {
+    score -= 16;
+    reasons.push(
+      `Steady rain reduces visibility and dampens daylight movement (enclosed blind conditions).`
+    );
+  } else if (precipInches > 0 || decodedWeather.category === 'rain') {
+    if (precipInches < 0.02 && params.precipProb < 65) {
+      score += 2;
+      reasons.push(`Very light mist or passing drizzle can nudge brief daytime browsing.`);
+    } else {
+      score -= 3;
+      reasons.push(`Light rain or high-probability showers slightly dampen daylight movement.`);
+    }
   }
 
   // 7. Lunar & Solunar Transit Modifiers (balanced -4 to +8 pts)

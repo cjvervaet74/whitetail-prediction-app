@@ -905,3 +905,35 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-11-29] Refined Steady & Heavy Rain Scoring Penalties (huntEngine.ts & /guide)
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/huntEngine.ts
+  - Refined Step 6 (Precipitation & Snow Cover Modifiers, `-28` to `+12 pts`)
+    in `calculateSitScore()` so steady and soaking rain realistically suppress
+    sit scores rather than being masked by wind/barometer bonuses:
+    * Heavy / Soaking Rain (`precipInches >= 0.15"` OR WMO `65, 82, 95, 96,
+      99`): `-28 pts` ("Heavy rain suppresses daylight movement and pushes deer
+      into dense thermal cover.").
+    * Steady Moderate Rain (`precipInches >= 0.06"` AND `precipProb >= 65%`, OR
+      WMO `63, 81`): `-16 pts` ("Steady rain reduces visibility and dampens
+      daylight movement (enclosed blind conditions).").
+    * Light Mist / Passing Drizzle: `+2 pts` only when very light (`< 0.02"`
+      AND `precipProb < 65%`), otherwise `-3 pts` for light rain or high-
+      probability showers (`>= 65%`).
+    * Preserved December snowpack (`>= 2.0"`, `+8 pts`), active snowfall
+      (`snowfallInches > 0` or snow WMO code, `+4 pts`), and dry pre-front
+      barometer drop bonuses.
+- src/app/guide/page.tsx
+  - Updated Factor 6 (**Snow Cover & Precipitation**) point range (`−28 to
+    +12 pts`) and threshold breakdown rows to match `huntEngine.ts`.
+- agentreference.txt
+  - Updated `calculateSitScore()` Step 6 scoring constants.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

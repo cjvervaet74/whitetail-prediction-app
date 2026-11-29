@@ -211,8 +211,11 @@ Exported Constants & Functions:
       5. Hunting pressure by day of week, dynamic opening days, and public/
          private land (up to 15 pts; in `isOffSeason` mode awards +12 pts for
          zero hunting pressure supporting natural deer movement)
-      6. Snow cover (+8 in Dec if >= 2") and precipitation (-18 if > 2.5mm,
-         +4 for light mist/flurries <= 1.0mm)
+      6. Snow cover & precipitation (-28 to +12 pts):
+         * +8 in Dec if snow depth >= 2.0", +4 for active snowfall
+         * -28 for heavy/soaking rain (precipInches >= 0.15" or WMO 65/82/95/96/99)
+         * -16 for steady moderate rain (precipInches >= 0.06" & precipProb >= 65%, or WMO 63/81)
+         * +2 for very light low-prob mist (< 0.02" & < 65% prob), or -3 for light rain/high-prob showers
       7. Lunar & solunar transit modifiers (balanced -4 to +8 pts):
          * +5 pts if Overhead Transit, Underfoot Transit, Moonrise, or Moonset
            overlaps the sit window (`startTime - 30m` to `endTime + 30m`)
