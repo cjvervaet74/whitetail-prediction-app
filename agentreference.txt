@@ -127,19 +127,26 @@ Potential Next Enhancements for Gemini Agent:
 Exported Types:
   - `LandType`: `'public' | 'private'`
   - `StandProfile`: `{ id, name, countyId, areaId, locationLabel, lat, lon, landType, safeWindDirections: number[], badWindDirections: number[] }`
-  - `SitForecast`: Morning/Evening scored forecast with weather metrics,
-    `windStatus` (`'Ideal' | 'Acceptable' | 'Blown'`), `rating`
-    (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`), `score` (0-100), and
-    `reasons` (capped at top 3).
+  - `WeatherConditionCategory`: `'clear' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'storm'`
+  - `DailyWeatherSummary`: `{ conditionLabel, conditionCategory, highTempF, lowTempF, feelsLikeHighF, feelsLikeLowF, precipProbMax, precipInchesSum, snowfallInchesSum, maxGustsMph, snowDepthInches }`
+  - `SitForecast`: Morning/Evening scored forecast with full weather metrics
+    (`tempF`, `feelsLikeF`, `tempDelta24h`, `pressureInHg`, `pressureTrend`,
+    `windSpeedMph`, `windGustsMph`, `windDirDegrees`, `windCardinal`,
+    `windStatus`, `conditionLabel`, `conditionCategory`, `cloudCoverPct`,
+    `humidityPct`, `precipProb`, `precipInches`, `snowfallInches`,
+    `snowDepthInches`), `rating` (`'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed'`),
+    `score` (0-100), and `reasons` (capped at top 3).
   - `RutPhaseName`: `'Early Season' | 'Pre-Rut' | 'Peak Rut' | 'Post-Rut & Lockdown' | 'Late Season'`
   - `RutBiologyDetails`: `{ phaseName, basePoints, dateWindow, doeEstrusStatus, buckRutActivity, primaryBehavior, bestTimeOfDay }`
   - `DayForecast`: Full day wrapper containing `date`, `dayOfWeek`,
-    `seasonStatus`, `rutPhase`, `rutBiology`, `sunrise`, `sunset`, `morning`,
-    `evening`.
+    `seasonStatus`, `rutPhase`, `rutBiology`, `dailySummary`, `sunrise`,
+    `sunset`, `morning`, `evening`.
 
 Exported Constants & Functions:
   - `LIVINGSTON_COORDS`: `{ lat: 42.6073, lon: -83.9294 }`
   - `degreesToCardinal(deg)`: Maps 0-360 degrees to 16-point compass string.
+  - `decodeWmoWeatherCode(code)`: Maps standard WMO codes (0–99) to hunter-
+    friendly sky/precip labels and `WeatherConditionCategory`.
   - `getMichiganSeason(date, region = 'SLP')`: 2026-2027 Michigan DNR rules
     (`region: 'UP' | 'NLP' | 'SLP'`):
       * Oct 1 - Nov 14: Early Archery
@@ -163,8 +170,9 @@ Exported Constants & Functions:
       1. Rut phase (up to 30 pts)
       2. 24h temperature delta / cold front detection (up to 25 pts)
       3. Barometric pressure & 6h trend (up to 15 pts)
-      4. Wind speed & stand direction alignment (up to 15 pts; -30 penalty
-         if within 30 deg of a `badWindDirections` entry)
+      4. Wind speed, gusts & stand direction alignment (up to 15 pts; -30
+         penalty if within 30 deg of a `badWindDirections` entry; -5 penalty &
+         cover-pinning warning if sustained > 22 mph or gusts >= 25 mph)
       5. Hunting pressure by day of week, opening day, and public/private land
          (up to 15 pts; dynamic county label in weekend public land reason)
       6. Snow cover (+8 in Dec if >= 2") and precipitation (-18 if > 2.5mm,
@@ -179,11 +187,20 @@ Exported Constants & Functions:
   - Fetches Open-Meteo `/v1/forecast` using `stand.lat`/`stand.lon` (falling
     back to `LIVINGSTON_COORDS`), county-accurate timezone (`America/Detroit`
     or `America/Chicago`), Fahrenheit, mph, `past_days=1`, `forecast_days=10`.
+  - Hourly params: `temperature_2m,apparent_temperature,relative_humidity_2m,
+    precipitation_probability,precipitation,snowfall,snow_depth,weather_code,
+    cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m`.
+  - Daily params: `weather_code,temperature_2m_max,temperature_2m_min,
+    apparent_temperature_max,apparent_temperature_min,
+    precipitation_probability_max,precipitation_sum,snowfall_sum,
+    wind_gusts_10m_max`.
   - Solar windows via `SunCalc.getTimes(dateObj, lat, lon)` (null-safe):
       * Morning sit: sunrise - 30 min to sunrise + 180 min (sampled at ~8:00 AM)
       * Evening sit: sunset - 150 min to sunset + 30 min (sampled at ~5:00 PM)
-  - Resolves `UP`/`NLP`/`SLP` region from `stand.countyId` for `getMichiganSeason()`.
-  - Unit conversions: hPa -> inHg (`* 0.02953`), meters -> inches (`* 39.3701`).
+  - Resolves `UP`/`NLP`/`SLP` region from `stand.countyId` for
+    `getMichiganSeason()`, `getRutPhase()`, and `getRutBiologyDetails()`.
+  - Unit conversions: hPa -> inHg (`* 0.02953`), meters -> inches (`* 39.3701`),
+    mm -> inches (`/ 25.4`), cm -> inches (`/ 2.54`).
 
 `src/lib/geocodingService.ts`:
   - `searchMichiganLocations(query: string): Promise<MichiganGeocodeResult[]>`

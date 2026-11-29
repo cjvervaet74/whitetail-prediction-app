@@ -268,3 +268,43 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-28] Comprehensive Meteorological Enrichment (Daily Strip & 6-Metric Sit Grid)
+--------------------------------------------------------------------------------
+
+Modified Files:
+- src/lib/huntEngine.ts
+  - Added `WeatherConditionCategory`, `DailyWeatherSummary`, and
+    `decodeWmoWeatherCode()` mapping standard WMO codes (0–99) to clear
+    hunter-friendly sky/precipitation labels and icon categories (`clear`,
+    `cloudy`, `fog`, `rain`, `snow`, `storm`).
+  - Extended `SitForecast` with `feelsLikeF`, `windGustsMph`,
+    `conditionLabel`, `conditionCategory`, `cloudCoverPct`, `humidityPct`,
+    `precipInches`, and `snowfallInches`.
+  - Extended `DayForecast` with `dailySummary: DailyWeatherSummary`.
+  - Updated `calculateSitScore()` so wind gusts `>= 25 mph` trigger the
+    high-gust penalty (`-5`) and cover-pinning warning even when sustained
+    wind speed is lower.
+- src/lib/weatherService.ts
+  - Expanded Open-Meteo hourly query to request `apparent_temperature`,
+    `relative_humidity_2m`, `snowfall`, `weather_code`, `cloud_cover`, and
+    `wind_gusts_10m` alongside existing variables.
+  - Added Open-Meteo daily query parameters (`weather_code`,
+    `temperature_2m_max/min`, `apparent_temperature_max/min`,
+    `precipitation_probability_max`, `precipitation_sum`, `snowfall_sum`,
+    `wind_gusts_10m_max`) and unit conversions (`mm -> in`, `cm -> in`,
+    `m -> in`, `hPa -> inHg`) to build `dailySummary` and enriched sit metrics.
+- src/app/page.tsx
+  - Added `WeatherConditionIcon` (`Sun`, `Cloud`, `CloudFog`, `CloudRain`,
+    `Snowflake`, `CloudLightning`) and `DailyWeatherStrip` on all 10 daily
+    forecast cards showing sky condition, High/Low + wind-chill Feels-Like,
+    daily precip or snowfall + snowpack depth, and peak wind gusts.
+  - Upgraded `SitCard` into a responsive 6-cell meteorological grid
+    (`grid-cols-2 sm:grid-cols-3`) displaying Temp/Delta + Feels-Like, Wind +
+    Gusts, Barometer + Trend, Sky + Cloud Cover, Precip Chance + Accumulation,
+    and Humidity + Ground Snowpack.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

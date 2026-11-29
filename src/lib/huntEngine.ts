@@ -18,6 +18,28 @@ export interface StandProfile {
   badWindDirections: number[];
 }
 
+export type WeatherConditionCategory =
+  | 'clear'
+  | 'cloudy'
+  | 'fog'
+  | 'rain'
+  | 'snow'
+  | 'storm';
+
+export interface DailyWeatherSummary {
+  conditionLabel: string;
+  conditionCategory: WeatherConditionCategory;
+  highTempF: number;
+  lowTempF: number;
+  feelsLikeHighF: number;
+  feelsLikeLowF: number;
+  precipProbMax: number;
+  precipInchesSum: number;
+  snowfallInchesSum: number;
+  maxGustsMph: number;
+  snowDepthInches: number;
+}
+
 export interface SitForecast {
   period: 'Morning' | 'Evening';
   startTime: string;
@@ -25,14 +47,22 @@ export interface SitForecast {
   score: number; // 0 - 100
   rating: 'Prime' | 'Good' | 'Fair' | 'Poor' | 'Closed';
   tempF: number;
+  feelsLikeF: number;
   tempDelta24h: number;
   pressureInHg: number;
   pressureTrend: 'Rising' | 'Falling' | 'Steady';
   windSpeedMph: number;
+  windGustsMph: number;
   windDirDegrees: number;
   windCardinal: string;
   windStatus: 'Ideal' | 'Acceptable' | 'Blown';
+  conditionLabel: string;
+  conditionCategory: WeatherConditionCategory;
+  cloudCoverPct: number;
+  humidityPct: number;
   precipProb: number;
+  precipInches: number;
+  snowfallInches: number;
   snowDepthInches: number;
   reasons: string[];
 }
@@ -64,6 +94,7 @@ export interface DayForecast {
   };
   rutPhase: string;
   rutBiology: RutBiologyDetails;
+  dailySummary: DailyWeatherSummary;
   sunrise: string;
   sunset: string;
   morning: SitForecast;
@@ -80,6 +111,56 @@ export function degreesToCardinal(deg: number): string {
   const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   const idx = Math.round(((deg % 360) / 22.5)) % 16;
   return dirs[idx];
+}
+
+export function decodeWmoWeatherCode(code: number): {
+  label: string;
+  category: WeatherConditionCategory;
+} {
+  switch (code) {
+    case 0:
+      return { label: 'Clear Sky', category: 'clear' };
+    case 1:
+    case 2:
+      return { label: 'Mainly Clear / Partly Cloudy', category: 'clear' };
+    case 3:
+      return { label: 'Overcast', category: 'cloudy' };
+    case 45:
+    case 48:
+      return { label: 'Fog / Freezing Fog', category: 'fog' };
+    case 51:
+    case 53:
+    case 55:
+      return { label: 'Light to Moderate Drizzle', category: 'rain' };
+    case 56:
+    case 57:
+      return { label: 'Freezing Drizzle', category: 'rain' };
+    case 61:
+    case 63:
+    case 65:
+      return { label: 'Rain (Light / Moderate / Heavy)', category: 'rain' };
+    case 66:
+    case 67:
+      return { label: 'Freezing Rain', category: 'rain' };
+    case 71:
+    case 73:
+    case 75:
+    case 77:
+      return { label: 'Snowfall / Snow Grains', category: 'snow' };
+    case 80:
+    case 81:
+    case 82:
+      return { label: 'Rain Showers', category: 'rain' };
+    case 85:
+    case 86:
+      return { label: 'Snow Showers', category: 'snow' };
+    case 95:
+    case 96:
+    case 99:
+      return { label: 'Thunderstorm / Hail', category: 'storm' };
+    default:
+      return { label: 'Partly Cloudy', category: 'cloudy' };
+  }
 }
 
 function angularDifference(a: number, b: number): number {
@@ -339,13 +420,19 @@ export function calculateSitScore(params: {
   startTime: string;
   endTime: string;
   tempF: number;
+  feelsLikeF: number;
   tempDelta24h: number;
   pressureInHg: number;
   pressureChange6h: number;
   windSpeedMph: number;
+  windGustsMph: number;
   windDirDegrees: number;
+  weatherCode: number;
+  cloudCoverPct: number;
+  humidityPct: number;
   precipProb: number;
   precipMm: number;
+  snowfallCm: number;
   snowDepthInches: number;
   stand: StandProfile;
 }): SitForecast {
@@ -353,6 +440,10 @@ export function calculateSitScore(params: {
   const region: MichiganRegion = county?.region ?? 'SLP';
   const season = getMichiganSeason(params.date, region);
   const windCardinal = degreesToCardinal(params.windDirDegrees);
+  const decodedWeather = decodeWmoWeatherCode(params.weatherCode);
+  const precipInches = Number(((params.precipMm || 0) / 25.4).toFixed(2));
+  const snowfallInches = Number(((params.snowfallCm || 0) / 2.54).toFixed(1));
+  const roundedGusts = Math.round(params.windGustsMph);
 
   let pressureTrend: 'Rising' | 'Falling' | 'Steady' = 'Steady';
   if (params.pressureChange6h >= 0.04) pressureTrend = 'Rising';
@@ -366,14 +457,22 @@ export function calculateSitScore(params: {
       score: 0,
       rating: 'Closed',
       tempF: Math.round(params.tempF),
+      feelsLikeF: Math.round(params.feelsLikeF),
       tempDelta24h: Math.round(params.tempDelta24h),
       pressureInHg: Number(params.pressureInHg.toFixed(2)),
       pressureTrend,
       windSpeedMph: Math.round(params.windSpeedMph),
+      windGustsMph: roundedGusts,
       windDirDegrees: Math.round(params.windDirDegrees),
       windCardinal,
       windStatus: 'Acceptable',
+      conditionLabel: decodedWeather.label,
+      conditionCategory: decodedWeather.category,
+      cloudCoverPct: Math.round(params.cloudCoverPct),
+      humidityPct: Math.round(params.humidityPct),
       precipProb: Math.round(params.precipProb),
+      precipInches,
+      snowfallInches,
       snowDepthInches: Number(params.snowDepthInches.toFixed(1)),
       reasons: ['Michigan DNR deer season is closed on this date.'],
     };
@@ -435,11 +534,12 @@ export function calculateSitScore(params: {
     reasons.push(`${windCardinal} wind is ideal for ${params.stand.name}.`);
   }
 
-  if (params.windSpeedMph >= 5 && params.windSpeedMph <= 14) {
-    score += 10;
-  } else if (params.windSpeedMph > 22) {
+  if (params.windSpeedMph > 22 || params.windGustsMph >= 25) {
     score -= 5;
-    reasons.push(`High gusts (${Math.round(params.windSpeedMph)} mph) will pin deer in thick swamp/timber cover.`);
+    const peakWind = Math.round(Math.max(params.windSpeedMph, params.windGustsMph));
+    reasons.push(`High wind gusts (${peakWind} mph) will pin deer in thick swamp/timber cover.`);
+  } else if (params.windSpeedMph >= 5 && params.windSpeedMph <= 14) {
+    score += 10;
   } else if (params.windSpeedMph < 4) {
     score += 4;
     reasons.push(`Very light wind (<4 mph) risks thermal swirling.`);
@@ -505,14 +605,22 @@ export function calculateSitScore(params: {
     score: finalScore,
     rating,
     tempF: Math.round(params.tempF),
+    feelsLikeF: Math.round(params.feelsLikeF),
     tempDelta24h: Math.round(params.tempDelta24h),
     pressureInHg: Number(params.pressureInHg.toFixed(2)),
     pressureTrend,
     windSpeedMph: Math.round(params.windSpeedMph),
+    windGustsMph: roundedGusts,
     windDirDegrees: Math.round(params.windDirDegrees),
     windCardinal,
     windStatus,
+    conditionLabel: decodedWeather.label,
+    conditionCategory: decodedWeather.category,
+    cloudCoverPct: Math.round(params.cloudCoverPct),
+    humidityPct: Math.round(params.humidityPct),
     precipProb: Math.round(params.precipProb),
+    precipInches,
+    snowfallInches,
     snowDepthInches: Number(params.snowDepthInches.toFixed(1)),
     reasons: reasons.slice(0, 3),
   };

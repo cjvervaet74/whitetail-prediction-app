@@ -19,13 +19,23 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Sun,
+  Cloud,
+  CloudFog,
+  CloudRain,
+  Snowflake,
+  CloudLightning,
+  Droplets,
+  Umbrella,
 } from 'lucide-react';
 import {
+  DailyWeatherSummary,
   DayForecast,
   RutBiologyDetails,
   RutPhaseName,
   SitForecast,
   StandProfile,
+  WeatherConditionCategory,
   degreesToCardinal,
   getAllRutBiologyPhases,
 } from '@/lib/huntEngine';
@@ -62,6 +72,87 @@ function getRutPhaseBadgeStyle(phaseName: RutPhaseName) {
     default:
       return 'bg-stone-800 text-stone-200 border-stone-600';
   }
+}
+
+function WeatherConditionIcon({
+  category,
+  className = 'w-4 h-4 shrink-0',
+}: {
+  category: WeatherConditionCategory;
+  className?: string;
+}) {
+  switch (category) {
+    case 'clear':
+      return <Sun className={`${className} text-amber-400`} />;
+    case 'cloudy':
+      return <Cloud className={`${className} text-stone-300`} />;
+    case 'fog':
+      return <CloudFog className={`${className} text-slate-300`} />;
+    case 'rain':
+      return <CloudRain className={`${className} text-sky-400`} />;
+    case 'snow':
+      return <Snowflake className={`${className} text-cyan-300`} />;
+    case 'storm':
+      return <CloudLightning className={`${className} text-yellow-300`} />;
+  }
+}
+
+function DailyWeatherStrip({ summary }: { summary: DailyWeatherSummary }) {
+  const hasSnow = summary.snowfallInchesSum > 0 || summary.snowDepthInches > 0;
+  const highGusts = summary.maxGustsMph >= 25;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 mb-4 px-3 py-2 rounded-lg bg-stone-950/70 border border-stone-800/80 text-xs">
+      <div className="inline-flex items-center gap-1.5 font-semibold text-stone-100 pr-2 border-r border-stone-800">
+        <WeatherConditionIcon category={summary.conditionCategory} />
+        <span>{summary.conditionLabel}</span>
+      </div>
+
+      <div className="inline-flex items-center gap-1.5 text-stone-300 pr-2 border-r border-stone-800">
+        <Thermometer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+        <span>
+          High <strong className="text-white">{summary.highTempF}°</strong> / Low{' '}
+          <strong className="text-white">{summary.lowTempF}°</strong>{' '}
+          <span className="text-stone-400">(Feels {summary.feelsLikeLowF}°)</span>
+        </span>
+      </div>
+
+      <div className="inline-flex items-center gap-1.5 text-stone-300 pr-2 border-r border-stone-800">
+        {hasSnow ? (
+          <>
+            <Snowflake className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span>
+              Snow <strong className="text-cyan-200">{summary.snowfallInchesSum.toFixed(1)}&quot;</strong>{' '}
+              <span className="text-stone-400">
+                (Depth {summary.snowDepthInches.toFixed(1)}&quot;)
+              </span>
+            </span>
+          </>
+        ) : (
+          <>
+            <Umbrella className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span>
+              Precip <strong className="text-white">{summary.precipProbMax}%</strong>
+              {summary.precipInchesSum > 0 && (
+                <span className="text-stone-400"> ({summary.precipInchesSum.toFixed(2)}&quot;)</span>
+              )}
+            </span>
+          </>
+        )}
+      </div>
+
+      <div className="inline-flex items-center gap-1.5 text-stone-300">
+        <Wind
+          className={`w-3.5 h-3.5 shrink-0 ${
+            highGusts ? 'text-rose-400' : 'text-stone-400'
+          }`}
+        />
+        <span className={highGusts ? 'text-rose-300 font-medium' : ''}>
+          Gusts up to {summary.maxGustsMph} mph
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function RutIntelPanel({ biology }: { biology: RutBiologyDetails }) {
@@ -145,6 +236,13 @@ function SitCard({ sit }: { sit: SitForecast }) {
       ? 'text-emerald-400'
       : 'text-amber-400';
 
+  const precipAccumLabel =
+    sit.snowfallInches > 0
+      ? `Snow ${sit.snowfallInches.toFixed(1)}"`
+      : sit.precipInches > 0
+      ? `${sit.precipInches.toFixed(2)}" liquid`
+      : 'Dry';
+
   return (
     <div
       className={`rounded-lg border p-4 ${
@@ -169,24 +267,86 @@ function SitCard({ sit }: { sit: SitForecast }) {
 
       {sit.rating !== 'Closed' && (
         <>
-          <div className="grid grid-cols-3 gap-2 text-xs text-stone-300 bg-stone-950/60 p-2.5 rounded-md mb-3">
-            <div className="flex items-center gap-1.5">
-              <Thermometer className="w-4 h-4 text-sky-400 shrink-0" />
-              <span>
-                {sit.tempF}°F ({sit.tempDelta24h > 0 ? `+${sit.tempDelta24h}` : sit.tempDelta24h}°)
-              </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-stone-200 bg-stone-950/65 border border-stone-800/70 p-2.5 rounded-md mb-3">
+            {/* 1. Temp & 24h Delta + Feels Like */}
+            <div className="flex items-start gap-1.5 min-w-0">
+              <Thermometer className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-medium leading-tight">
+                  {sit.tempF}°F ({sit.tempDelta24h > 0 ? `+${sit.tempDelta24h}` : sit.tempDelta24h}°)
+                </p>
+                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                  Feels {sit.feelsLikeF}°F
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Wind className={`w-4 h-4 shrink-0 ${windIconColor}`} />
-              <span>
-                {sit.windCardinal} {sit.windSpeedMph} mph
-              </span>
+
+            {/* 2. Wind & Gusts */}
+            <div className="flex items-start gap-1.5 min-w-0">
+              <Wind className={`w-4 h-4 shrink-0 mt-0.5 ${windIconColor}`} />
+              <div className="min-w-0">
+                <p className="font-medium leading-tight">
+                  {sit.windCardinal} {sit.windSpeedMph} mph
+                </p>
+                <p
+                  className={`text-[11px] leading-tight mt-0.5 ${
+                    sit.windGustsMph >= 25 ? 'text-rose-300 font-medium' : 'text-stone-400'
+                  }`}
+                >
+                  Gusts {sit.windGustsMph} mph
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Gauge className="w-4 h-4 text-purple-400 shrink-0" />
-              <span>
-                {sit.pressureInHg}&quot; ({sit.pressureTrend})
-              </span>
+
+            {/* 3. Barometer & Trend */}
+            <div className="flex items-start gap-1.5 min-w-0">
+              <Gauge className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-medium leading-tight">{sit.pressureInHg}&quot;</p>
+                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                  {sit.pressureTrend}
+                </p>
+              </div>
+            </div>
+
+            {/* 4. Sky & Cloud Cover */}
+            <div className="flex items-start gap-1.5 min-w-0">
+              <WeatherConditionIcon
+                category={sit.conditionCategory}
+                className="w-4 h-4 shrink-0 mt-0.5"
+              />
+              <div className="min-w-0">
+                <p className="font-medium leading-tight truncate" title={sit.conditionLabel}>
+                  {sit.conditionLabel}
+                </p>
+                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                  {sit.cloudCoverPct}% clouds
+                </p>
+              </div>
+            </div>
+
+            {/* 5. Precip Chance & Accumulation */}
+            <div className="flex items-start gap-1.5 min-w-0">
+              <Umbrella className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-medium leading-tight">Precip {sit.precipProb}%</p>
+                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                  {precipAccumLabel}
+                </p>
+              </div>
+            </div>
+
+            {/* 6. Humidity & Ground Snow */}
+            <div className="flex items-start gap-1.5 min-w-0">
+              <Droplets className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-medium leading-tight">Humidity {sit.humidityPct}%</p>
+                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                  {sit.snowDepthInches > 0
+                    ? `Snowpack ${sit.snowDepthInches.toFixed(1)}"`
+                    : 'No snow'}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -452,7 +612,7 @@ export default function MichiganHuntDashboard() {
                 key={day.date}
                 className="bg-stone-900/40 border border-stone-800/90 rounded-xl p-4 md:p-5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-stone-800/70">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-stone-800/70">
                   <div className="flex items-center gap-3">
                     <Calendar className="w-5 h-5 text-emerald-400" />
                     <div>
@@ -479,6 +639,7 @@ export default function MichiganHuntDashboard() {
                   </div>
                 </div>
 
+                <DailyWeatherStrip summary={day.dailySummary} />
                 <RutIntelPanel biology={day.rutBiology} />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
