@@ -102,26 +102,26 @@ function DailyWeatherStrip({ summary }: { summary: DailyWeatherSummary }) {
   const highGusts = summary.maxGustsMph >= 25;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-4 px-3 py-2 rounded-lg bg-stone-950/70 border border-stone-800/80 text-xs">
-      <div className="inline-flex items-center gap-1.5 font-semibold text-stone-100 pr-2 border-r border-stone-800">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2 mb-4 text-xs">
+      <div className="inline-flex items-center gap-1.5 font-semibold text-stone-100 px-2.5 py-1.5 rounded-lg bg-stone-950/75 border border-stone-800/80">
         <WeatherConditionIcon category={summary.conditionCategory} />
-        <span>{summary.conditionLabel}</span>
+        <span className="leading-snug">{summary.conditionLabel}</span>
       </div>
 
-      <div className="inline-flex items-center gap-1.5 text-stone-300 pr-2 border-r border-stone-800">
+      <div className="inline-flex items-center gap-1.5 text-stone-300 px-2.5 py-1.5 rounded-lg bg-stone-950/75 border border-stone-800/80">
         <Thermometer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-        <span>
+        <span className="leading-snug">
           High <strong className="text-white">{summary.highTempF}°</strong> / Low{' '}
           <strong className="text-white">{summary.lowTempF}°</strong>{' '}
           <span className="text-stone-400">(Feels {summary.feelsLikeLowF}°)</span>
         </span>
       </div>
 
-      <div className="inline-flex items-center gap-1.5 text-stone-300 pr-2 border-r border-stone-800">
+      <div className="inline-flex items-center gap-1.5 text-stone-300 px-2.5 py-1.5 rounded-lg bg-stone-950/75 border border-stone-800/80">
         {hasSnow ? (
           <>
             <Snowflake className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-            <span>
+            <span className="leading-snug">
               Snow <strong className="text-cyan-200">{summary.snowfallInchesSum.toFixed(1)}&quot;</strong>{' '}
               <span className="text-stone-400">
                 (Depth {summary.snowDepthInches.toFixed(1)}&quot;)
@@ -131,7 +131,7 @@ function DailyWeatherStrip({ summary }: { summary: DailyWeatherSummary }) {
         ) : (
           <>
             <Umbrella className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <span>
+            <span className="leading-snug">
               Precip <strong className="text-white">{summary.precipProbMax}%</strong>
               {summary.precipInchesSum > 0 && (
                 <span className="text-stone-400"> ({summary.precipInchesSum.toFixed(2)}&quot;)</span>
@@ -141,13 +141,13 @@ function DailyWeatherStrip({ summary }: { summary: DailyWeatherSummary }) {
         )}
       </div>
 
-      <div className="inline-flex items-center gap-1.5 text-stone-300">
+      <div className="inline-flex items-center gap-1.5 text-stone-300 px-2.5 py-1.5 rounded-lg bg-stone-950/75 border border-stone-800/80">
         <Wind
           className={`w-3.5 h-3.5 shrink-0 ${
             highGusts ? 'text-rose-400' : 'text-stone-400'
           }`}
         />
-        <span className={highGusts ? 'text-rose-300 font-medium' : ''}>
+        <span className={`leading-snug ${highGusts ? 'text-rose-300 font-medium' : ''}`}>
           Gusts up to {summary.maxGustsMph} mph
         </span>
       </div>
@@ -245,13 +245,13 @@ function SitCard({ sit }: { sit: SitForecast }) {
 
   return (
     <div
-      className={`rounded-lg border p-4 ${
+      className={`rounded-lg border p-3.5 sm:p-4 ${
         sit.windStatus === 'Blown'
           ? 'border-rose-500/60 bg-rose-950/20'
           : 'border-stone-800 bg-stone-900/80'
       }`}
     >
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
           <span className="text-sm font-semibold uppercase tracking-wider text-stone-400">
             {sit.period} Sit
@@ -260,22 +260,22 @@ function SitCard({ sit }: { sit: SitForecast }) {
             {sit.startTime} – {sit.endTime}
           </p>
         </div>
-        <div className={`px-3 py-1 rounded-full border text-sm font-bold ${getScoreBadgeStyle(sit.rating)}`}>
+        <div className={`px-3 py-1 rounded-full border text-xs sm:text-sm font-bold ${getScoreBadgeStyle(sit.rating)}`}>
           {sit.rating === 'Closed' ? 'Closed' : `${sit.score} / 100 • ${sit.rating}`}
         </div>
       </div>
 
       {sit.rating !== 'Closed' && (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-stone-200 bg-stone-950/65 border border-stone-800/70 p-2.5 rounded-md mb-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs text-stone-200 bg-stone-950/65 border border-stone-800/70 p-2.5 rounded-md mb-3">
             {/* 1. Temp & 24h Delta + Feels Like */}
             <div className="flex items-start gap-1.5 min-w-0">
               <Thermometer className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="font-medium leading-tight">
+                <p className="font-medium leading-snug">
                   {sit.tempF}°F ({sit.tempDelta24h > 0 ? `+${sit.tempDelta24h}` : sit.tempDelta24h}°)
                 </p>
-                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                <p className="text-[11px] text-stone-400 leading-snug mt-0.5">
                   Feels {sit.feelsLikeF}°F
                 </p>
               </div>
@@ -285,11 +285,11 @@ function SitCard({ sit }: { sit: SitForecast }) {
             <div className="flex items-start gap-1.5 min-w-0">
               <Wind className={`w-4 h-4 shrink-0 mt-0.5 ${windIconColor}`} />
               <div className="min-w-0">
-                <p className="font-medium leading-tight">
+                <p className="font-medium leading-snug">
                   {sit.windCardinal} {sit.windSpeedMph} mph
                 </p>
                 <p
-                  className={`text-[11px] leading-tight mt-0.5 ${
+                  className={`text-[11px] leading-snug mt-0.5 ${
                     sit.windGustsMph >= 25 ? 'text-rose-300 font-medium' : 'text-stone-400'
                   }`}
                 >
@@ -302,8 +302,8 @@ function SitCard({ sit }: { sit: SitForecast }) {
             <div className="flex items-start gap-1.5 min-w-0">
               <Gauge className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="font-medium leading-tight">{sit.pressureInHg}&quot;</p>
-                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                <p className="font-medium leading-snug">{sit.pressureInHg}&quot;</p>
+                <p className="text-[11px] text-stone-400 leading-snug mt-0.5">
                   {sit.pressureTrend}
                 </p>
               </div>
@@ -316,10 +316,8 @@ function SitCard({ sit }: { sit: SitForecast }) {
                 className="w-4 h-4 shrink-0 mt-0.5"
               />
               <div className="min-w-0">
-                <p className="font-medium leading-tight truncate" title={sit.conditionLabel}>
-                  {sit.conditionLabel}
-                </p>
-                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                <p className="font-medium leading-snug break-words">{sit.conditionLabel}</p>
+                <p className="text-[11px] text-stone-400 leading-snug mt-0.5">
                   {sit.cloudCoverPct}% clouds
                 </p>
               </div>
@@ -329,8 +327,8 @@ function SitCard({ sit }: { sit: SitForecast }) {
             <div className="flex items-start gap-1.5 min-w-0">
               <Umbrella className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="font-medium leading-tight">Precip {sit.precipProb}%</p>
-                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                <p className="font-medium leading-snug">Precip {sit.precipProb}%</p>
+                <p className="text-[11px] text-stone-400 leading-snug mt-0.5">
                   {precipAccumLabel}
                 </p>
               </div>
@@ -340,8 +338,8 @@ function SitCard({ sit }: { sit: SitForecast }) {
             <div className="flex items-start gap-1.5 min-w-0">
               <Droplets className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
               <div className="min-w-0">
-                <p className="font-medium leading-tight">Humidity {sit.humidityPct}%</p>
-                <p className="text-[11px] text-stone-400 leading-tight mt-0.5">
+                <p className="font-medium leading-snug">Humidity {sit.humidityPct}%</p>
+                <p className="text-[11px] text-stone-400 leading-snug mt-0.5">
                   {sit.snowDepthInches > 0
                     ? `Snowpack ${sit.snowDepthInches.toFixed(1)}"`
                     : 'No snow'}
@@ -350,9 +348,9 @@ function SitCard({ sit }: { sit: SitForecast }) {
             </div>
           </div>
 
-          <ul className="space-y-1">
+          <ul className="space-y-1.5">
             {sit.reasons.map((reason, i) => (
-              <li key={i} className="text-xs text-stone-300 flex items-start gap-1.5">
+              <li key={i} className="text-xs text-stone-300 flex items-start gap-1.5 leading-relaxed">
                 {reason.startsWith('WARNING') ? (
                   <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
                 ) : (
@@ -444,37 +442,37 @@ export default function MichiganHuntDashboard() {
   };
 
   return (
-    <main className="min-h-screen bg-stone-950 text-stone-100 p-4 md:p-8">
-      <div className="max-w-5xl mx-auto">
-        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-stone-800 pb-6 mb-5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-emerald-400 text-xs md:text-sm font-semibold uppercase tracking-wider mb-1">
-              <Trees className="w-4 h-4 shrink-0" />
-              <span className="truncate">
+    <main className="min-h-screen overflow-x-hidden bg-stone-950 text-stone-100 px-3.5 py-4 sm:p-6 md:p-8 pb-20">
+      <div className="max-w-5xl mx-auto w-full">
+        <header className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-stone-800 pb-6 mb-5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-2 text-emerald-400 text-xs sm:text-sm font-semibold uppercase tracking-wider mb-1.5 leading-snug">
+              <Trees className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="break-words">
                 {activeCountyName}, Michigan ({activeRegion}) • {activeStand.locationLabel} • 10-Day Whitetail Forecast
               </span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-bold text-white">
+            <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
               Whitetail Movement &amp; Stand Predictor
             </h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-stone-400">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 mt-2.5 text-xs text-stone-400">
               <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-emerald-500" />
+                <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 {activeLocation.area ? activeLocation.area.category : 'Custom Private Location'} (
                 {activeStand.lat.toFixed(2)}°N, {Math.abs(activeStand.lon).toFixed(2)}°W)
               </span>
-              <span className="text-stone-700">•</span>
+              <span className="text-stone-700 hidden sm:inline">•</span>
               <span className={activeStand.landType === 'public' ? 'text-sky-300' : 'text-amber-300'}>
                 {activeStand.landType === 'public' ? 'Public Land' : 'Private Land'}
               </span>
-              <span className="text-stone-700">•</span>
+              <span className="text-stone-700 hidden sm:inline">•</span>
               <span className="text-emerald-400">
                 Safe Winds:{' '}
                 {activeStand.safeWindDirections.length > 0
                   ? activeStand.safeWindDirections.map(degreesToCardinal).join(', ')
                   : 'None'}
               </span>
-              <span className="text-stone-700">•</span>
+              <span className="text-stone-700 hidden sm:inline">•</span>
               <span className="text-rose-400">
                 Bad Winds:{' '}
                 {activeStand.badWindDirections.length > 0
@@ -484,36 +482,38 @@ export default function MichiganHuntDashboard() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5 w-full lg:w-auto lg:min-w-[380px]">
-            <label htmlFor="stand-select" className="text-xs font-medium text-stone-400 flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5 text-emerald-400" />
+          {/* Bounded Stand Selector Control Box */}
+          <div className="w-full lg:w-[340px] lg:shrink-0 rounded-xl border border-stone-800 bg-stone-900/70 p-3 flex flex-col gap-2">
+            <label
+              htmlFor="stand-select"
+              className="text-xs font-medium text-stone-300 flex items-center gap-1.5"
+            >
+              <Compass className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               Active Stand / Blind Profile
             </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <select
-                id="stand-select"
-                value={activeStand.id}
-                onChange={(e) => setSelectedStandId(e.target.value)}
-                className="flex-1 bg-stone-900 border border-stone-700 text-stone-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
-              >
-                {stands.map((stand) => {
-                  const loc = resolveStandLocation(stand.countyId, stand.areaId);
-                  return (
-                    <option key={stand.id} value={stand.id}>
-                      {stand.name} — {formatCountyName(loc.county)}
-                    </option>
-                  );
-                })}
-              </select>
-              <button
-                type="button"
-                onClick={() => setIsManagerOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                Manage Stands / + New Stand
-              </button>
-            </div>
+            <select
+              id="stand-select"
+              value={activeStand.id}
+              onChange={(e) => setSelectedStandId(e.target.value)}
+              className="w-full min-w-0 min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+            >
+              {stands.map((stand) => {
+                const loc = resolveStandLocation(stand.countyId, stand.areaId);
+                return (
+                  <option key={stand.id} value={stand.id}>
+                    {stand.name} — {formatCountyName(loc.county)}
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              onClick={() => setIsManagerOpen(true)}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-sm sm:text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              Manage / Add Stand
+            </button>
           </div>
         </header>
 
@@ -523,19 +523,21 @@ export default function MichiganHuntDashboard() {
             type="button"
             onClick={() => setIsRutReferenceOpen((prev) => !prev)}
             aria-expanded={isRutReferenceOpen}
-            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-stone-900/90 transition-colors"
+            className="w-full min-h-[48px] flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-stone-900/90 transition-colors"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
               <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="text-sm font-semibold text-stone-100">
+              <span className="text-sm font-semibold text-stone-100 leading-snug">
                 5-Phase Michigan Whitetail Rut &amp; Behavior Reference
               </span>
-              <span className="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded bg-stone-800 text-stone-300 border border-stone-700">
+              <span className="text-[11px] px-2 py-0.5 rounded bg-stone-800 text-stone-300 border border-stone-700">
                 Calibrated for {activeRegion}
               </span>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 shrink-0">
-              {isRutReferenceOpen ? 'Hide Guide' : 'View All 5 Phases'}
+              <span className="hidden sm:inline">
+                {isRutReferenceOpen ? 'Hide Guide' : 'View All 5 Phases'}
+              </span>
               {isRutReferenceOpen ? (
                 <ChevronUp className="w-4 h-4" />
               ) : (
@@ -545,7 +547,7 @@ export default function MichiganHuntDashboard() {
           </button>
 
           {isRutReferenceOpen && (
-            <div className="p-4 pt-2 border-t border-stone-800/80 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="p-3.5 sm:p-4 pt-2 border-t border-stone-800/80 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
               {allRegionalPhases.map((phase) => {
                 const isCurrent = currentPhaseName === phase.phaseName;
                 return (
@@ -594,13 +596,13 @@ export default function MichiganHuntDashboard() {
         </section>
 
         {loading && (
-          <div className="text-center py-16 text-stone-400">
+          <div className="text-center py-16 text-stone-400 text-sm px-4">
             Calculating barometric trends, thermal shifts, and DNR windows for {activeStand.locationLabel}...
           </div>
         )}
 
         {!loading && error && (
-          <div className="bg-rose-950/50 border border-rose-500 text-rose-200 p-4 rounded-lg">
+          <div className="bg-rose-950/50 border border-rose-500 text-rose-200 p-4 rounded-lg text-sm">
             Error loading forecast: {error}
           </div>
         )}
@@ -610,20 +612,20 @@ export default function MichiganHuntDashboard() {
             {forecast.map((day) => (
               <div
                 key={day.date}
-                className="bg-stone-900/40 border border-stone-800/90 rounded-xl p-4 md:p-5"
+                className="bg-stone-900/40 border border-stone-800/90 rounded-xl p-3.5 sm:p-5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-stone-800/70">
-                  <div className="flex items-center gap-3">
-                    <Calendar className="w-5 h-5 text-emerald-400" />
-                    <div>
-                      <h2 className="text-lg font-bold text-white">{day.dayOfWeek}</h2>
-                      <p className="text-xs text-stone-400">
+                <div className="flex flex-wrap items-start sm:items-center justify-between gap-2.5 mb-3 pb-3 border-b border-stone-800/70">
+                  <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                    <Calendar className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold text-white leading-tight">{day.dayOfWeek}</h2>
+                      <p className="text-xs text-stone-400 leading-snug mt-0.5">
                         Sunrise: {day.sunrise} • Sunset: {day.sunset} • {day.rutPhase}
                       </p>
                     </div>
                   </div>
 
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <span
                       className={`inline-block text-xs font-semibold px-2.5 py-1 rounded-md ${
                         day.seasonStatus.isOpen
@@ -642,7 +644,7 @@ export default function MichiganHuntDashboard() {
                 <DailyWeatherStrip summary={day.dailySummary} />
                 <RutIntelPanel biology={day.rutBiology} />
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                   <SitCard sit={day.morning} />
                   <SitCard sit={day.evening} />
                 </div>

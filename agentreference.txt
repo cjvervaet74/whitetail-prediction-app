@@ -105,9 +105,18 @@ Completed:
       `getRutBiologyDetails()`, `getAllRutBiologyPhases()`) calibrated for
       `SLP`, `NLP`, and `UP` and attached to every `DayForecast` via
       `src/lib/weatherService.ts`.
-  [x] Root metadata updated in `src/app/layout.tsx` (`title`: "Livingston
-      County Whitetail Predictor", `description`: "10-day whitetail deer
-      movement and stand forecast for Livingston County, Michigan").
+  [x] Root metadata updated in `src/app/layout.tsx` with Next.js 16 `viewport`
+      (`themeColor: '#059669'`, `viewportFit: 'cover'`), `manifest`,
+      `appleWebApp`, PNG icons, and `<PwaManager />`.
+  [x] Full Progressive Web App (PWA) support added: `src/app/manifest.ts`
+      (`/manifest.webmanifest`), `public/icon-192.png`, `public/icon-512.png`,
+      `public/apple-touch-icon.png`, offline-capable `public/sw.js` (network-
+      first Open-Meteo caching + app shell), and `src/components/PwaManager.tsx`
+      (SW registration + Android/iOS install prompt).
+  [x] Header alignment & mobile responsiveness polish completed across
+      `src/app/page.tsx` and `src/components/StandManagerModal.tsx` (bounded
+      stand selector card, wrapping county/area subtitle, 44px+ tap targets,
+      16px mobile inputs, non-truncating sky labels, mobile bottom-sheet modal).
   [x] Full build & quality verification completed:
       * `npx tsc --noEmit` — passed with zero errors
       * `npm run lint` — passed with zero errors
@@ -233,9 +242,15 @@ Exported Constants & Functions:
 - `src/lib/weatherService.ts`           : Dynamic Open-Meteo + SunCalc forecast loader
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` stand persistence hook
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
-- `src/app/layout.tsx`                  : Root App Router layout & metadata
+- `src/components/PwaManager.tsx`       : Service worker registration & install banner
+- `src/app/manifest.ts`                 : Next.js 16 PWA web app manifest (`/manifest.webmanifest`)
+- `src/app/layout.tsx`                  : Root App Router layout, viewport & PWA metadata
 - `src/app/globals.css`                 : Global Tailwind CSS styles
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
+- `public/sw.js`                        : Offline app-shell & Open-Meteo network-first service worker
+- `public/icon-192.png`                 : PWA app icon (192x192, any + maskable)
+- `public/icon-512.png`                 : PWA app icon (512x512, any + maskable)
+- `public/apple-touch-icon.png`         : iOS Home Screen icon (180x180)
 
 
 8. VERIFICATION COMMANDS

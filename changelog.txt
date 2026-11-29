@@ -308,3 +308,52 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+[2026-11-28] Header Alignment Fix, Mobile Responsiveness Polish & Full PWA Support
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/app/manifest.ts
+  - Added Next.js 16 `MetadataRoute.Manifest` serving `/manifest.webmanifest`
+    with standalone display, `#0c0a09` background, `#059669` theme color,
+    `portrait-primary` orientation, and `192x192` / `512x512` `any` + `maskable`
+    PNG icons.
+- public/icon-192.png, public/icon-512.png, public/apple-touch-icon.png
+  - Generated binary RGBA PNG app icons (`192x192`, `512x512`, and `180x180`)
+    featuring an emerald compass reticle and whitetail antler emblem inside the
+    maskable safe zone.
+- public/sw.js
+  - Added lightweight service worker caching the app shell & static assets and
+    using network-first caching for Open-Meteo weather & geocoding requests
+    with automatic offline fallback for weak-signal deer blinds.
+- src/components/PwaManager.tsx
+  - Added client component registering `/sw.js`, handling Android/Desktop
+    `beforeinstallprompt` with a dismissible `"Install App"` banner, and
+    providing an iOS Safari `"Share -> Add to Home Screen"` hint.
+
+Modified Files:
+- src/app/layout.tsx
+  - Exported Next.js 16 `viewport: Viewport` (`themeColor: '#059669'`,
+    `device-width`, `initialScale: 1`, `viewportFit: 'cover'`).
+  - Updated `metadata` with `manifest: '/manifest.webmanifest'`, `appleWebApp`
+    (`capable: true`, `statusBarStyle: 'black-translucent'`), and PNG/Apple
+    touch icons, and mounted `<PwaManager />`.
+- src/app/page.tsx
+  - Fixed header button overflow by placing the stand `<select>` and full-width
+    `"Manage / Add Stand"` button inside a bounded right-side control box
+    (`w-full lg:w-[340px]`) within `max-w-5xl` and adding `overflow-x-hidden`.
+  - Fixed top-left county/area subtitle truncation so long names wrap cleanly.
+  - Upgraded `DailyWeatherStrip` to responsive flex/2x2 pill badges, removed
+    `truncate` on `SitCard` sky condition labels so `"Mainly Clear / Partly
+    Cloudy"` wraps cleanly on 360px screens, and enforced 44px+ tap targets and
+    16px (`text-base`) mobile form controls to prevent auto-zoom.
+- src/components/StandManagerModal.tsx
+  - Upgraded modal to a mobile bottom-sheet / near-fullscreen drawer
+    (`max-h-[94dvh]`) with sticky header and footer actions, `min-h-[44px]`
+    compass wind toggles & controls, and `text-base sm:text-sm` inputs.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack,
+  including `/manifest.webmanifest`).

@@ -376,21 +376,21 @@ export function StandManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 md:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 md:p-6 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="stand-manager-title"
     >
-      <div className="w-full max-w-5xl bg-stone-900 border border-stone-700 rounded-2xl shadow-2xl overflow-hidden my-auto">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-stone-800 bg-stone-950/70">
-          <div className="flex items-center gap-2.5">
+      <div className="w-full max-w-5xl max-h-[94dvh] sm:max-h-[88dvh] bg-stone-900 border-t sm:border border-stone-700 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+        {/* Sticky Modal Header */}
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-stone-800 bg-stone-950/95 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Compass className="w-5 h-5 text-emerald-400 shrink-0" />
-            <div>
-              <h2 id="stand-manager-title" className="text-lg font-bold text-white">
+            <div className="min-w-0">
+              <h2 id="stand-manager-title" className="text-base sm:text-lg font-bold text-white leading-tight">
                 Statewide Michigan Stand &amp; Location Manager
               </h2>
-              <p className="text-xs text-stone-400">
+              <p className="text-xs text-stone-400 leading-snug mt-0.5 hidden sm:block">
                 All 83 Michigan counties, DNR State Parks, Recreation Areas, State Game Areas, or custom Private Land via ZIP / Town / GPS.
               </p>
             </div>
@@ -398,14 +398,14 @@ export function StandManagerModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors shrink-0"
             aria-label="Close stand manager"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-stone-800 max-h-[82vh] overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overscroll-contain grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-stone-800">
           {/* Saved Stands List */}
           <div className="lg:col-span-5 p-4 md:p-5 bg-stone-950/30 flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -568,7 +568,7 @@ export function StandManagerModal({
                   if (validationError) setValidationError(null);
                 }}
                 placeholder="e.g., Gregory North Marsh Funnel or Back 40 Oak Ridge"
-                className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder:text-stone-600"
+                className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder:text-stone-600"
               />
             </div>
 
@@ -577,11 +577,11 @@ export function StandManagerModal({
               <span className="block text-xs font-medium text-stone-300 mb-1.5">
                 Land Classification
               </span>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleLandTypeChange('public')}
-                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${
                     form.landType === 'public'
                       ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200'
                       : 'bg-stone-950 border-stone-800 text-stone-400 hover:border-stone-700'
@@ -593,7 +593,7 @@ export function StandManagerModal({
                 <button
                   type="button"
                   onClick={() => handleLandTypeChange('private')}
-                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${
                     form.landType === 'private'
                       ? 'bg-amber-950/80 border-amber-500 text-amber-200'
                       : 'bg-stone-950 border-stone-800 text-stone-400 hover:border-stone-700'
@@ -619,7 +619,7 @@ export function StandManagerModal({
                       value={countyFilter}
                       onChange={(e) => setCountyFilter(e.target.value)}
                       placeholder="Type county or UP / NLP / SLP..."
-                      className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder:text-stone-600"
+                      className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder:text-stone-600"
                     />
                   </div>
                   <div>
@@ -630,7 +630,7 @@ export function StandManagerModal({
                       id="public-county-select"
                       value={form.countyId}
                       onChange={(e) => handleCountyChange(e.target.value)}
-                      className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500"
+                      className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
                     >
                       {!filteredCounties.some((c) => c.id === selectedCounty.id) && (
                         <option value={selectedCounty.id}>
@@ -654,7 +654,7 @@ export function StandManagerModal({
                     id="public-area-select"
                     value={selectedPublicArea?.id ?? ''}
                     onChange={(e) => handlePublicAreaChange(e.target.value)}
-                    className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
+                    className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
                   >
                     {countyPublicLands.map((area) => (
                       <option key={area.id} value={area.id}>
@@ -706,13 +706,13 @@ export function StandManagerModal({
                         }
                       }}
                       placeholder="e.g., 48843, Howell, Harrisville, Grayling..."
-                      className="flex-1 bg-stone-950 border border-stone-700 text-stone-100 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500 placeholder:text-stone-600"
+                      className="flex-1 min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500 placeholder:text-stone-600"
                     />
                     <button
                       type="button"
                       onClick={() => void handleGeoSearch()}
                       disabled={geoLoading}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white text-xs font-semibold transition-colors shrink-0"
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white text-xs font-semibold transition-colors shrink-0"
                     >
                       {geoLoading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -769,7 +769,7 @@ export function StandManagerModal({
                         setForm((prev) => ({ ...prev, locationLabel: e.target.value }))
                       }
                       placeholder="Private Land • Howell, MI (48843)"
-                      className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
+                      className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                   <div>
@@ -790,7 +790,7 @@ export function StandManagerModal({
                             : prev.locationLabel,
                         }));
                       }}
-                      className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
+                      className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
                     >
                       {MICHIGAN_COUNTIES.map((county) => (
                         <option key={county.id} value={county.id}>
@@ -812,7 +812,7 @@ export function StandManagerModal({
                       step="0.0001"
                       value={form.latInput}
                       onChange={(e) => setForm((prev) => ({ ...prev, latInput: e.target.value }))}
-                      className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-xs font-mono rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
+                      className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-xs font-mono rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                   <div>
@@ -825,7 +825,7 @@ export function StandManagerModal({
                       step="0.0001"
                       value={form.lonInput}
                       onChange={(e) => setForm((prev) => ({ ...prev, lonInput: e.target.value }))}
-                      className="w-full bg-stone-950 border border-stone-700 text-stone-100 text-xs font-mono rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
+                      className="w-full min-h-[44px] bg-stone-950 border border-stone-700 text-stone-100 text-base sm:text-xs font-mono rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
@@ -846,7 +846,7 @@ export function StandManagerModal({
                       : 'None selected'}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
                   {COMPASS_POINTS.map((pt) => {
                     const active = form.safeWindDirections.includes(pt.deg);
                     return (
@@ -854,7 +854,7 @@ export function StandManagerModal({
                         key={`safe-${pt.label}`}
                         type="button"
                         onClick={() => toggleSafeWind(pt.deg)}
-                        className={`py-2 rounded-lg border text-xs font-bold transition-colors ${
+                        className={`min-h-[44px] py-2 rounded-lg border text-xs font-bold transition-colors ${
                           active
                             ? 'bg-emerald-600 border-emerald-400 text-white shadow-sm'
                             : 'bg-stone-950 border-stone-800 text-stone-400 hover:border-stone-600 hover:text-stone-200'
@@ -879,7 +879,7 @@ export function StandManagerModal({
                       : 'None selected'}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
                   {COMPASS_POINTS.map((pt) => {
                     const active = form.badWindDirections.includes(pt.deg);
                     return (
@@ -887,7 +887,7 @@ export function StandManagerModal({
                         key={`bad-${pt.label}`}
                         type="button"
                         onClick={() => toggleBadWind(pt.deg)}
-                        className={`py-2 rounded-lg border text-xs font-bold transition-colors ${
+                        className={`min-h-[44px] py-2 rounded-lg border text-xs font-bold transition-colors ${
                           active
                             ? 'bg-rose-600 border-rose-400 text-white shadow-sm'
                             : 'bg-stone-950 border-stone-800 text-stone-400 hover:border-stone-600 hover:text-stone-200'
@@ -901,20 +901,20 @@ export function StandManagerModal({
               </div>
             </div>
 
-            {/* Submit Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-800">
+            {/* Sticky Footer Submit Actions */}
+            <div className="sticky bottom-0 bg-stone-900/95 backdrop-blur-sm flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 pb-1 border-t border-stone-800">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg border border-stone-700 text-xs font-semibold text-stone-300 hover:text-white hover:bg-stone-800"
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-stone-700 text-xs font-semibold text-stone-300 hover:text-white hover:bg-stone-800"
               >
                 Done
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 {form.editingId ? 'Save Changes' : 'Add Stand & Load Forecast'}
               </button>
             </div>
