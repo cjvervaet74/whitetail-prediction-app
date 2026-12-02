@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.miwhitetails.twa",
+      "sha256_cert_fingerprints": [
+        "DD:03:02:35:4E:DF:8D:CB:C1:8B:F1:20:7C:54:CB:03:30:14:16:FA:F5:B8:C9:00:6B:82:98:73:17:6A:3E:F1"
+      ]
+    }
+  }
+]

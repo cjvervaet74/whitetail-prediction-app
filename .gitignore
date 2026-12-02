@@ -39,3 +39,21 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# android twa / bubblewrap artifacts & signing keys
+android.keystore
+*.keystore
+*.jks
+*.aab
+*.apk
+.bubblewrap/
+/app/
+twa-manifest.json
+build.gradle
+settings.gradle
+gradle.properties
+gradle/
+gradlew
+gradlew.bat
+local.properties
+.gradle/
