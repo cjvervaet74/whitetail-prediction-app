@@ -57,3 +57,6 @@ gradlew
 gradlew.bat
 local.properties
 .gradle/
+
+# google play store local marketing assets
+play-store-assets/
