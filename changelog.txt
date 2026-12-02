@@ -1043,3 +1043,61 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-12-02] Pre-Play-Store Auth, Registration, Stand Quota & Security Headers Hardening
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/lib/security.ts
+  - Added curated 75+ disposable email domain blocklist (`DISPOSABLE_EMAIL_DOMAINS`,
+    `isDisposableEmail()`, `containsDisposableDomainToken()`) covering exact
+    domains and subdomains (e.g., `tempmail`, `yopmail`, `mailinator`,
+    `guerrillamail`, `10minutemail`, `sharklasers`, etc.).
+  - Added automated bot detection (`isBotRegistrationSubmission()`) checking
+    hidden honeypot fields (`website`/`companyUrl`/`honeypot`) and impossible
+    sub-800ms submission timing.
+  - Added per-IP sliding-window rate limiter (`checkRateLimit()`) supporting
+    distributed Upstash Redis REST (`UPSTASH_REDIS_REST_URL` +
+    `UPSTASH_REDIS_REST_TOKEN`) with automatic in-memory fallback.
+  - Added optional Cloudflare Turnstile server-side verification hook
+    (`verifyTurnstileIfConfigured()`) activating automatically when
+    `TURNSTILE_SECRET_KEY` is configured in Vercel.
+
+Modified Files:
+- src/components/AuthModal.tsx
+  - Added visually hidden off-screen `website` honeypot input (`aria-hidden`,
+    `tabIndex={-1}`, `autoComplete="off"`) and `formLoadedAt` ref timestamp to
+    the registration form.
+- src/app/api/auth/register/route.ts
+  - Added per-IP rate limiting (5/15m), silent bot rejection (returns benign
+    201 without DB write or session cookie), optional Turnstile check,
+    disposable email & domain-token blocking, reserved username blocking,
+    password length bounds (`6–128`), and 50-stand guest import quota.
+- src/app/api/auth/login/route.ts, src/app/api/auth/me/route.ts, src/lib/auth.ts
+  - Added per-IP rate limiting (15/15m) and password max length (`128`) on
+    login; invalidated active sessions whenever `must_reset_password` or
+    `is_blocked` is set in PostgreSQL.
+- src/lib/standDefaults.ts & src/app/api/stands/route.ts
+  - Enforced strict per-user `MAX_STANDS_PER_USER = 50` quota, 64 KB write
+    payload cap (HTTP 413), Michigan coordinate bounds (`41.0–49.0°N`,
+    `-91.5 to -81.5°W`), control-character stripping, string length limits,
+    deduplicated wind arrays (max 16), per-IP write rate limiting (60/5m), and
+    strict server-session user ownership on every read and write.
+- src/app/api/admin/users/[id]/route.ts & src/app/api/admin/change-password/route.ts
+  - Added per-IP rate limiting and password max length checks on admin
+    mutations alongside `requireAdminUser()`.
+- next.config.ts
+  - Added global security headers (`Content-Security-Policy`,
+    `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+    `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) while
+    preserving `Content-Type: application/json; charset=utf-8` on
+    `/.well-known/assetlinks.json`.
+- .env.example & agentreference.txt
+  - Documented optional Upstash Redis and Cloudflare Turnstile environment
+    variables and `src/lib/security.ts`.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).

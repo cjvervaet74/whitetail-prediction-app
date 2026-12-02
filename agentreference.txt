@@ -380,7 +380,8 @@ Exported Constants & Functions:
 - `src/lib/mapForecastService.ts`       : Open-Meteo batch viewport scoring & in-memory cache
 - `src/lib/radarService.ts`             : Zero-key RainViewer live precipitation radar loader + NEXRAD fallback
 - `src/lib/windOverlayService.ts`       : Open-Meteo 4x4 viewport wind vector grid & 0.1°-snapped cache
-- `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS` & stand validation/normalization
+- `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS`, 50-stand quota & strict MI coordinate validation
+- `src/lib/security.ts`                 : Disposable email blocklist, honeypot/timing bot checks, rate limiter & Turnstile hook
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
 - `src/lib/db.ts`                       : Neon/PostgreSQL schema migrations, admin seed & user/stand queries
 - `src/lib/auth.ts`                     : `jose` JWT signing, async `cookies()` session helpers & `requireAdminUser()`

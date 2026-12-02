@@ -8,30 +8,113 @@ import {
   saveUserStands,
 } from '@/lib/db';
 import { setSessionCookie } from '@/lib/auth';
-import { DEFAULT_STANDS, sanitizeStandList } from '@/lib/standDefaults';
+import {
+  DEFAULT_STANDS,
+  MAX_STANDS_PER_USER,
+  sanitizeStandList,
+} from '@/lib/standDefaults';
+import {
+  checkRateLimit,
+  containsDisposableDomainToken,
+  getClientIp,
+  isBotRegistrationSubmission,
+  isDisposableEmail,
+  isValidEmailFormat,
+  verifyTurnstileIfConfigured,
+} from '@/lib/security';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,24}$/;
+const RESERVED_USERNAMES = new Set([
+  'admin',
+  'administrator',
+  'root',
+  'system',
+  'support',
+  'moderator',
+  'staff',
+]);
 
 export async function POST(request: Request) {
   try {
+    const rateLimit = await checkRateLimit({
+      request,
+      namespace: 'auth-register',
+      limit: 5,
+      windowSeconds: 900, // 5 sign-ups per 15 min per IP
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many account creation attempts. Please try again shortly.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+        }
+      );
+    }
+
     const body: unknown = await request.json();
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
     }
 
-    const { username, password, guestStands, activeStandId } = body as {
+    const bodyRecord = body as Record<string, unknown>;
+
+    // Silently reject automated bot submissions (filled hidden honeypot or < 800ms submit)
+    // without inserting into the database or issuing a session cookie.
+    if (isBotRegistrationSubmission(bodyRecord)) {
+      const fakeUsername =
+        typeof bodyRecord.username === 'string' && bodyRecord.username.trim()
+          ? bodyRecord.username.trim().slice(0, 24)
+          : 'hunter';
+      return NextResponse.json(
+        {
+          user: { id: 0, username: fakeUsername, isAdmin: false },
+          stands: DEFAULT_STANDS,
+          activeStandId: DEFAULT_STANDS[0].id,
+        },
+        { status: 201 }
+      );
+    }
+
+    // Verify Cloudflare Turnstile token if TURNSTILE_SECRET_KEY is configured in Vercel
+    const turnstileCheck = await verifyTurnstileIfConfigured(
+      bodyRecord.turnstileToken,
+      getClientIp(request)
+    );
+    if (!turnstileCheck.ok) {
+      return NextResponse.json({ error: turnstileCheck.error }, { status: 403 });
+    }
+
+    const { username, password, email, guestStands, activeStandId } = bodyRecord as {
       username?: unknown;
       password?: unknown;
+      email?: unknown;
       guestStands?: unknown;
       activeStandId?: unknown;
     };
 
     const trimmedUsername = typeof username === 'string' ? username.trim() : '';
     const rawPassword = typeof password === 'string' ? password : '';
+    const trimmedEmail = typeof email === 'string' ? email.trim() : '';
 
-    if (trimmedUsername.toLowerCase() === 'admin') {
+    if (trimmedEmail) {
+      if (!isValidEmailFormat(trimmedEmail)) {
+        return NextResponse.json(
+          { error: 'Please enter a valid email address.' },
+          { status: 400 }
+        );
+      }
+      if (isDisposableEmail(trimmedEmail)) {
+        return NextResponse.json(
+          { error: 'Disposable or throwaway email addresses are not permitted.' },
+          { status: 400 }
+        );
+      }
+    }
+
+    if (RESERVED_USERNAMES.has(trimmedUsername.toLowerCase())) {
       return NextResponse.json(
-        { error: 'The username "admin" is reserved and cannot be registered.' },
+        { error: 'That username is reserved and cannot be registered.' },
         { status: 403 }
       );
     }
@@ -46,9 +129,25 @@ export async function POST(request: Request) {
       );
     }
 
-    if (rawPassword.length < 6) {
+    if (containsDisposableDomainToken(trimmedUsername)) {
       return NextResponse.json(
-        { error: 'Password must be at least 6 characters long.' },
+        { error: 'That username is not allowed. Please choose another.' },
+        { status: 400 }
+      );
+    }
+
+    if (rawPassword.length < 6 || rawPassword.length > 128) {
+      return NextResponse.json(
+        { error: 'Password must be between 6 and 128 characters long.' },
+        { status: 400 }
+      );
+    }
+
+    if (Array.isArray(guestStands) && guestStands.length > MAX_STANDS_PER_USER) {
+      return NextResponse.json(
+        {
+          error: `You can import up to ${MAX_STANDS_PER_USER} hunting stands per account.`,
+        },
         { status: 400 }
       );
     }

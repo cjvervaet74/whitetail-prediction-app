@@ -8,9 +8,26 @@ import {
   updateLastLogin,
 } from '@/lib/db';
 import { setSessionCookie } from '@/lib/auth';
+import { checkRateLimit } from '@/lib/security';
 
 export async function POST(request: Request) {
   try {
+    const rateLimit = await checkRateLimit({
+      request,
+      namespace: 'auth-login',
+      limit: 15,
+      windowSeconds: 900, // 15 login attempts per 15 min per IP
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many sign-in attempts. Please wait a few minutes and try again.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+        }
+      );
+    }
+
     const body: unknown = await request.json();
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
@@ -27,9 +44,16 @@ export async function POST(request: Request) {
     const rawNewPassword = typeof newPassword === 'string' ? newPassword : '';
     const hasNewPassword = typeof newPassword === 'string' && newPassword.length > 0;
 
-    if (!trimmedUsername) {
+    if (!trimmedUsername || trimmedUsername.length > 32) {
       return NextResponse.json(
-        { error: 'Please enter your username.' },
+        { error: 'Please enter a valid username.' },
+        { status: 400 }
+      );
+    }
+
+    if (rawPassword.length > 128 || rawNewPassword.length > 128) {
+      return NextResponse.json(
+        { error: 'Password must be 128 characters or fewer.' },
         { status: 400 }
       );
     }
@@ -65,9 +89,9 @@ export async function POST(request: Request) {
         });
       }
 
-      if (rawNewPassword.length < 6) {
+      if (rawNewPassword.length < 6 || rawNewPassword.length > 128) {
         return NextResponse.json(
-          { error: 'New password must be at least 6 characters long.' },
+          { error: 'New password must be between 6 and 128 characters long.' },
           { status: 400 }
         );
       }

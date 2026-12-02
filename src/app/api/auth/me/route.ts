@@ -15,7 +15,7 @@ export async function GET() {
 
   try {
     const dbUser = await findUserById(session.userId);
-    if (!dbUser || dbUser.is_blocked) {
+    if (!dbUser || dbUser.is_blocked || dbUser.must_reset_password) {
       await clearSessionCookie();
       return NextResponse.json({ user: null });
     }

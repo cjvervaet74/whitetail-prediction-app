@@ -3,9 +3,26 @@ import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 import { requireAdminUser } from '@/lib/auth';
 import { DatabaseConfigError, updateUserPasswordHash } from '@/lib/db';
+import { checkRateLimit } from '@/lib/security';
 
 export async function POST(request: Request) {
   try {
+    const rateLimit = await checkRateLimit({
+      request,
+      namespace: 'admin-change-password',
+      limit: 10,
+      windowSeconds: 900,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many password change attempts. Please wait before retrying.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+        }
+      );
+    }
+
     const auth = await requireAdminUser();
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -31,10 +48,17 @@ export async function POST(request: Request) {
       );
     }
 
-    if (rawNew.length < 6) {
+    if (rawNew.length < 6 || rawNew.length > 128) {
       return NextResponse.json(
-        { error: 'New password must be at least 6 characters long.' },
+        { error: 'New password must be between 6 and 128 characters long.' },
         { status: 400 }
+      );
+    }
+
+    if (rawCurrent.length > 128) {
+      return NextResponse.json(
+        { error: 'Current password is incorrect.' },
+        { status: 401 }
       );
     }
 

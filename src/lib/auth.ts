@@ -95,7 +95,7 @@ export async function requireAdminUser(): Promise<AdminAuthResult> {
   }
 
   const dbUser = await findUserById(session.userId);
-  if (!dbUser || dbUser.is_blocked) {
+  if (!dbUser || dbUser.is_blocked || dbUser.must_reset_password) {
     await clearSessionCookie();
     return { ok: false, status: 403, error: 'Administrator access denied.' };
   }

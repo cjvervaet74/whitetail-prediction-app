@@ -7,6 +7,7 @@ import {
   setUserBlocked,
   triggerUserPasswordReset,
 } from '@/lib/db';
+import { checkRateLimit } from '@/lib/security';
 
 type AdminUserAction = 'reset-password' | 'block' | 'unblock';
 
@@ -15,6 +16,22 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const rateLimit = await checkRateLimit({
+      request,
+      namespace: 'admin-user-mutate',
+      limit: 30,
+      windowSeconds: 900,
+    });
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many administrative actions. Please wait briefly.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+        }
+      );
+    }
+
     const auth = await requireAdminUser();
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });

@@ -1,7 +1,7 @@
 // src/components/AuthModal.tsx
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   User,
@@ -49,6 +49,8 @@ export function AuthModal({
   const [username, setUsername] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [websiteHoneypot, setWebsiteHoneypot] = useState<string>('');
+  const formLoadedAtRef = useRef<number>(0);
   const [importGuestStands, setImportGuestStands] = useState<boolean>(true);
   const [resetFlow, setResetFlow] = useState<PasswordResetState | null>(null);
   const [newPassword, setNewPassword] = useState<string>('');
@@ -56,12 +58,20 @@ export function AuthModal({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isOpen && mode === 'register') {
+      formLoadedAtRef.current = Date.now();
+    }
+  }, [isOpen, mode]);
+
   if (!isOpen) return null;
 
   const resetForm = () => {
     setUsername('');
     setPassword('');
     setConfirmPassword('');
+    setWebsiteHoneypot('');
+    formLoadedAtRef.current = Date.now();
     setResetFlow(null);
     setNewPassword('');
     setConfirmNewPassword('');
@@ -70,6 +80,8 @@ export function AuthModal({
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);
+    setWebsiteHoneypot('');
+    formLoadedAtRef.current = Date.now();
     setResetFlow(null);
     setNewPassword('');
     setConfirmNewPassword('');
@@ -164,6 +176,8 @@ export function AuthModal({
           ? {
               username: trimmedUsername,
               password,
+              website: websiteHoneypot,
+              formLoadedAt: formLoadedAtRef.current || undefined,
               guestStands: importGuestStands ? guestStands : undefined,
               activeStandId: importGuestStands ? guestActiveStandId : undefined,
             }
@@ -385,6 +399,24 @@ export function AuthModal({
               )}
 
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+                {mode === 'register' && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute -left-[9999px] top-auto w-px h-px overflow-hidden opacity-0 pointer-events-none"
+                  >
+                    <label htmlFor="auth-website">Website</label>
+                    <input
+                      id="auth-website"
+                      name="website"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={websiteHoneypot}
+                      onChange={(e) => setWebsiteHoneypot(e.target.value)}
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label
                     htmlFor="auth-username"
