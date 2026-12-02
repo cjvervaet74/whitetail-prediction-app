@@ -34,6 +34,10 @@ const RESERVED_USERNAMES = new Set([
   'staff',
 ]);
 
+// Uniform error prevents attackers from enumerating existing or reserved usernames
+const UNIFORM_USERNAME_UNAVAILABLE_ERROR =
+  'Unable to register with that username. Please choose a different username.';
+
 export async function POST(request: Request) {
   try {
     const rateLimit = await checkRateLimit({
@@ -112,26 +116,12 @@ export async function POST(request: Request) {
       }
     }
 
-    if (RESERVED_USERNAMES.has(trimmedUsername.toLowerCase())) {
-      return NextResponse.json(
-        { error: 'That username is reserved and cannot be registered.' },
-        { status: 403 }
-      );
-    }
-
     if (!USERNAME_REGEX.test(trimmedUsername)) {
       return NextResponse.json(
         {
           error:
             'Username must be 3–24 characters using only letters, numbers, underscores, or hyphens.',
         },
-        { status: 400 }
-      );
-    }
-
-    if (containsDisposableDomainToken(trimmedUsername)) {
-      return NextResponse.json(
-        { error: 'That username is not allowed. Please choose another.' },
         { status: 400 }
       );
     }
@@ -152,11 +142,21 @@ export async function POST(request: Request) {
       );
     }
 
+    if (
+      RESERVED_USERNAMES.has(trimmedUsername.toLowerCase()) ||
+      containsDisposableDomainToken(trimmedUsername)
+    ) {
+      return NextResponse.json(
+        { error: UNIFORM_USERNAME_UNAVAILABLE_ERROR },
+        { status: 400 }
+      );
+    }
+
     const existing = await findUserByUsername(trimmedUsername);
     if (existing) {
       return NextResponse.json(
-        { error: 'That username is already taken. Please choose another.' },
-        { status: 409 }
+        { error: UNIFORM_USERNAME_UNAVAILABLE_ERROR },
+        { status: 400 }
       );
     }
 
@@ -168,6 +168,7 @@ export async function POST(request: Request) {
       sanitizedGuestStands.length > 0 ? sanitizedGuestStands : DEFAULT_STANDS;
     const initialActiveId =
       typeof activeStandId === 'string' &&
+      activeStandId.length <= 64 &&
       initialStands.some((s) => s.id === activeStandId)
         ? activeStandId
         : initialStands[0].id;
@@ -195,8 +196,8 @@ export async function POST(request: Request) {
       err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
     if (pgCode === '23505') {
       return NextResponse.json(
-        { error: 'That username is already taken. Please choose another.' },
-        { status: 409 }
+        { error: UNIFORM_USERNAME_UNAVAILABLE_ERROR },
+        { status: 400 }
       );
     }
     console.error('Register error:', err);

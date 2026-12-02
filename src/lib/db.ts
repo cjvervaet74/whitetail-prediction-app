@@ -110,6 +110,14 @@ async function ensureSchema(): Promise<NeonQueryFunction<false, false>> {
         )
       `;
 
+      await sql`
+        CREATE TABLE IF NOT EXISTS rate_limits (
+          key VARCHAR(128) PRIMARY KEY,
+          count INTEGER NOT NULL DEFAULT 1,
+          reset_at TIMESTAMPTZ NOT NULL
+        )
+      `;
+
       // Seed the built-in admin account automatically if it does not exist yet
       await sql`
         INSERT INTO users (username, password_hash, is_admin, is_blocked, must_reset_password)
@@ -332,4 +340,55 @@ export async function saveUserStands(
       active_stand_id = EXCLUDED.active_stand_id,
       updated_at = NOW()
   `;
+}
+
+/**
+ * Permanently deletes a user's saved stands and account record.
+ */
+export async function deleteUserAccount(userId: number): Promise<void> {
+  const sql = await ensureSchema();
+  await sql`DELETE FROM user_stands WHERE user_id = ${userId}`;
+  await sql`DELETE FROM users WHERE id = ${userId}`;
+}
+
+/**
+ * Atomic PostgreSQL fixed-window rate-limit counter so rate limits persist
+ * across Vercel serverless cold starts and parallel function instances.
+ */
+export async function incrementPersistentRateLimit(
+  key: string,
+  windowSeconds: number
+): Promise<{ count: number; retryAfterSeconds: number }> {
+  const sql = await ensureSchema();
+  const cleanKey = key.slice(0, 128);
+  const rows = await sql`
+    INSERT INTO rate_limits (key, count, reset_at)
+    VALUES (${cleanKey}, 1, NOW() + (${windowSeconds} * INTERVAL '1 second'))
+    ON CONFLICT (key) DO UPDATE
+    SET
+      count = CASE
+        WHEN rate_limits.reset_at <= NOW() THEN 1
+        ELSE rate_limits.count + 1
+      END,
+      reset_at = CASE
+        WHEN rate_limits.reset_at <= NOW() THEN NOW() + (${windowSeconds} * INTERVAL '1 second')
+        ELSE rate_limits.reset_at
+      END
+    RETURNING
+      count,
+      GREATEST(1, CEIL(EXTRACT(EPOCH FROM (reset_at - NOW()))))::INTEGER AS retry_after
+  `;
+
+  // Opportunistically prune expired keys (~2% of requests)
+  if (Math.random() < 0.02) {
+    void sql`DELETE FROM rate_limits WHERE reset_at <= NOW()`.catch(() => {
+      // Ignore best-effort cleanup errors
+    });
+  }
+
+  const row = rows[0] as { count: number; retry_after: number } | undefined;
+  return {
+    count: Number(row?.count ?? 1),
+    retryAfterSeconds: Math.max(1, Number(row?.retry_after ?? windowSeconds)),
+  };
 }

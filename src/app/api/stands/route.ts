@@ -140,6 +140,7 @@ export async function PUT(request: Request) {
 
     const validActiveId =
       typeof activeStandId === 'string' &&
+      activeStandId.length <= 64 &&
       validation.stands.some((s) => s.id === activeStandId)
         ? activeStandId
         : validation.stands[0].id;

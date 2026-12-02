@@ -53,6 +53,7 @@ import { formatCountyName, resolveStandLocation } from '@/lib/michiganLands';
 import { DEFAULT_STANDS, resetDefaultStands, usePersistedStands } from '@/lib/standStorage';
 import { StandManagerModal } from '@/components/StandManagerModal';
 import { AuthModal, AuthUser } from '@/components/AuthModal';
+import { AccountSettingsModal } from '@/components/AccountSettingsModal';
 
 function getScoreBadgeStyle(rating: SitForecast['rating']) {
   switch (rating) {
@@ -467,7 +468,9 @@ export default function MichiganHuntDashboard() {
   const [cloudActiveStandId, setCloudActiveStandId] = useState<string | null>(null);
   const [syncingStands, setSyncingStands] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
 
   const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
   const [isRutReferenceOpen, setIsRutReferenceOpen] = useState<boolean>(false);
@@ -667,6 +670,17 @@ export default function MichiganHuntDashboard() {
     }
   };
 
+  const handleAccountDeleted = () => {
+    setAuthUser(null);
+    setCloudStands(null);
+    setCloudActiveStandId(null);
+    setSyncError(null);
+    setIsAccountModalOpen(false);
+    setAccountNotice(
+      'Your account and all cloud-synced stands have been permanently deleted.'
+    );
+  };
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-stone-950 text-stone-100 px-3.5 py-4 sm:p-6 md:p-8 pb-20">
       <div className="max-w-5xl mx-auto w-full">
@@ -691,10 +705,23 @@ export default function MichiganHuntDashboard() {
 
           <div className="flex items-center gap-2 shrink-0">
             {authUser ? (
-              <div className="inline-flex items-center gap-2 rounded-full bg-stone-900 border border-stone-700 pl-3 pr-1.5 py-1">
-                <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-stone-900 border border-stone-700 pl-2.5 pr-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={() => setIsAccountModalOpen(true)}
+                  title="Account settings & delete account"
+                  className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 px-1.5 py-1 rounded-full hover:bg-stone-800 transition-colors font-semibold"
+                >
                   <User className="w-3.5 h-3.5" />@{authUser.username}
-                </span>
+                </button>
+                <span className="text-stone-700">•</span>
+                <button
+                  type="button"
+                  onClick={() => setIsAccountModalOpen(true)}
+                  className="inline-flex items-center text-stone-400 hover:text-white px-2 py-1 rounded-full hover:bg-stone-800 transition-colors font-medium"
+                >
+                  Account
+                </button>
                 <span className="text-stone-700">•</span>
                 <button
                   type="button"
@@ -717,6 +744,19 @@ export default function MichiganHuntDashboard() {
             )}
           </div>
         </div>
+
+        {accountNotice && (
+          <div className="mb-4 rounded-lg border border-emerald-700/70 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200 flex items-center justify-between gap-2">
+            <span>{accountNotice}</span>
+            <button
+              type="button"
+              onClick={() => setAccountNotice(null)}
+              className="text-emerald-300 hover:text-white underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {syncError && (
           <div className="mb-4 rounded-lg border border-amber-700/70 bg-amber-950/40 px-3 py-2 text-xs text-amber-200 flex items-center justify-between gap-2">
@@ -996,6 +1036,14 @@ export default function MichiganHuntDashboard() {
         guestActiveStandId={guestSelectedStandId}
         onClose={() => setIsAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
+      />
+
+      <AccountSettingsModal
+        isOpen={isAccountModalOpen}
+        user={authUser}
+        standCount={stands.length}
+        onClose={() => setIsAccountModalOpen(false)}
+        onAccountDeleted={handleAccountDeleted}
       />
     </main>
   );

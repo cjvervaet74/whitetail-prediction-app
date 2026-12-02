@@ -381,22 +381,24 @@ Exported Constants & Functions:
 - `src/lib/radarService.ts`             : Zero-key RainViewer live precipitation radar loader + NEXRAD fallback
 - `src/lib/windOverlayService.ts`       : Open-Meteo 4x4 viewport wind vector grid & 0.1°-snapped cache
 - `src/lib/standDefaults.ts`            : Shared `DEFAULT_STANDS`, 50-stand quota & strict MI coordinate validation
-- `src/lib/security.ts`                 : Disposable email blocklist, honeypot/timing bot checks, rate limiter & Turnstile hook
+- `src/lib/security.ts`                 : Disposable email blocklist, honeypot/timing checks, persistent rate limiter (Upstash -> Postgres -> memory) & Turnstile hook
 - `src/lib/standStorage.ts`             : SSR-safe `localStorage` guest stand persistence hook
-- `src/lib/db.ts`                       : Neon/PostgreSQL schema migrations, admin seed & user/stand queries
+- `src/lib/db.ts`                       : Neon/PostgreSQL schema migrations (`users`, `user_stands`, `rate_limits`), admin seed & account deletion
 - `src/lib/auth.ts`                     : `jose` JWT signing, async `cookies()` session helpers & `requireAdminUser()`
-- `src/app/api/auth/register/route.ts`  : `POST` username/password registration (blocks `'admin'`) & guest stand import
-- `src/app/api/auth/login/route.ts`     : `POST` login, blocked-account check & forced password-reset completion
+- `src/app/api/auth/register/route.ts`  : `POST` registration with honeypot, disposable-email blocklist, uniform errors & rate limiting
+- `src/app/api/auth/login/route.ts`     : `POST` constant-time login, rate limiting & forced password-reset completion
 - `src/app/api/auth/logout/route.ts`    : `POST` session cookie clearing
 - `src/app/api/auth/me/route.ts`        : `GET` active user lookup (DB re-verified, includes `isAdmin`)
-- `src/app/api/stands/route.ts`         : `GET` & `PUT` per-user cloud stand persistence
+- `src/app/api/auth/account/route.ts`   : `DELETE` self-service account & stands deletion (requires password confirmation)
+- `src/app/api/stands/route.ts`         : `GET` & `PUT` per-user cloud stand persistence (50-stand quota & strict MI bounds)
 - `src/app/api/admin/users/route.ts`    : `GET` admin-only user directory with stand counts
 - `src/app/api/admin/users/[id]/route.ts`: `PATCH` admin-only user password reset & block/unblock
 - `src/app/api/admin/change-password/route.ts`: `POST` admin-only self password rotation
 - `src/components/Navbar.tsx`           : Shared top navigation bar (`/`, `/map`, `/guide`, & conditional `/admin`)
-- `src/components/Footer.tsx`           : Shared global footer (`Urban Cowboy Restorations` copyright, `info@urbancowboy.us` contact & quick links)
-- `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins
-- `src/components/AuthModal.tsx`        : Sign In / Create Account / Forced Set-New-Password modal
+- `src/components/Footer.tsx`           : Shared global footer (`Urban Cowboy Restorations`, `info@urbancowboy.us`, `/guide`, `/privacy`, DNR Regs)
+- `src/components/HuntMapCanvas.tsx`    : Client-only Leaflet map with custom score `divIcon` pins, radar & wind overlays
+- `src/components/AuthModal.tsx`        : Sign In / Create Account (with honeypot) / Forced Set-New-Password modal
+- `src/components/AccountSettingsModal.tsx`: Account summary & self-service Delete Account confirmation modal
 - `src/components/StandManagerModal.tsx`: Statewide stand & DNR/Private location manager
 - `src/components/PwaManager.tsx`       : Service worker registration & install banner
 - `src/app/manifest.ts`                 : Next.js 16 PWA web app manifest (`/manifest.webmanifest`)
@@ -405,8 +407,10 @@ Exported Constants & Functions:
 - `src/app/page.tsx`                    : Interactive 10-day whitetail dashboard (`'use client'`)
 - `src/app/map/page.tsx`                : Interactive statewide Michigan Hunt Map (`'use client'`)
 - `src/app/guide/page.tsx`              : Static How It Works & User Guide (`/guide`, scoring breakdown & DNR rules)
+- `src/app/privacy/page.tsx`            : Static Google Play-compliant Privacy Policy (`/privacy`)
 - `src/app/admin/page.tsx`              : Protected Admin User & Security Management Console (`/admin`)
-- `public/sw.js`                        : Offline app-shell & Open-Meteo network-first service worker (`v4`/`v3`)
+- `public/.well-known/assetlinks.json`  : Android TWA Digital Asset Links (`com.miwhitetails.twa`)
+- `public/sw.js`                        : Offline app-shell, Open-Meteo caching & graceful offline HTML fallback (`v5`/`v3`)
 - `public/favicon.ico`                  : Browser fallback favicon (generated from `public/icon-192.png`)
 - `public/icon-192.png`                 : Unified PWA, favicon, shortcut & Apple touch icon (192x192, any + maskable)
 - `public/icon-512.png`                 : PWA & OpenGraph icon (512x512, any + maskable)

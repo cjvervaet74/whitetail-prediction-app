@@ -3,7 +3,7 @@
 
 import React, { useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { BookOpen, ExternalLink, Mail, ShieldCheck } from 'lucide-react';
+import { BookOpen, ExternalLink, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { MICHIGAN_DNR_REGULATIONS_URL } from '@/lib/huntEngine';
 
 const STATIC_BUILD_YEAR = 2026;
@@ -59,6 +59,13 @@ export function Footer() {
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" />
             <span>How It Works</span>
+          </Link>
+          <Link
+            href="/privacy"
+            className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 text-stone-400 hover:text-emerald-300 transition-colors"
+          >
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>Privacy Policy</span>
           </Link>
           <a
             href={MICHIGAN_DNR_REGULATIONS_URL}

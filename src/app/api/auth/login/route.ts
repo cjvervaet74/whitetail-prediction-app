@@ -10,6 +10,12 @@ import {
 import { setSessionCookie } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/security';
 
+// Valid dummy bcrypt hash used for constant-time comparison when user does not exist
+const DUMMY_BCRYPT_HASH =
+  '$2b$10$CwTycUXWue0Thq9StjUM0uJ8h7B5l3q/2M8Z2W1e3k4t6r9x2v5yK';
+
+const UNIFORM_LOGIN_ERROR = 'Invalid username or password.';
+
 export async function POST(request: Request) {
   try {
     const rateLimit = await checkRateLimit({
@@ -44,43 +50,24 @@ export async function POST(request: Request) {
     const rawNewPassword = typeof newPassword === 'string' ? newPassword : '';
     const hasNewPassword = typeof newPassword === 'string' && newPassword.length > 0;
 
-    if (!trimmedUsername || trimmedUsername.length > 32) {
+    if (!trimmedUsername || trimmedUsername.length > 24) {
       return NextResponse.json(
-        { error: 'Please enter a valid username.' },
+        { error: 'Please enter both username and password.' },
         { status: 400 }
       );
     }
 
     if (rawPassword.length > 128 || rawNewPassword.length > 128) {
       return NextResponse.json(
-        { error: 'Password must be 128 characters or fewer.' },
-        { status: 400 }
-      );
-    }
-
-    const user = await findUserByUsername(trimmedUsername);
-    if (!user) {
-      if (!rawPassword && !hasNewPassword) {
-        return NextResponse.json(
-          { error: 'Please enter both username and password.' },
-          { status: 400 }
-        );
-      }
-      return NextResponse.json(
-        { error: 'Invalid username or password.' },
+        { error: UNIFORM_LOGIN_ERROR },
         { status: 401 }
       );
     }
 
-    if (user.is_blocked) {
-      return NextResponse.json(
-        { error: 'This account has been suspended by an administrator.' },
-        { status: 403 }
-      );
-    }
+    const user = await findUserByUsername(trimmedUsername);
 
     // Forced password setup: first-time admin login OR admin-triggered password reset
-    if (user.must_reset_password) {
+    if (user && !user.is_blocked && user.must_reset_password) {
       if (!hasNewPassword) {
         return NextResponse.json({
           status: 'PASSWORD_RESET_REQUIRED',
@@ -113,26 +100,27 @@ export async function POST(request: Request) {
       });
     }
 
-    // Standard login flow
+    // Uniform missing-password response (identical whether user exists or not)
     if (!rawPassword) {
       return NextResponse.json(
-        { error: 'Please enter your password.' },
+        { error: 'Please enter both username and password.' },
         { status: 400 }
       );
     }
 
-    if (!user.password_hash) {
-      return NextResponse.json(
-        { error: 'Invalid username or password.' },
-        { status: 401 }
-      );
+    // Constant-time password check against real or dummy hash to prevent user enumeration
+    const hashToCompare = user?.password_hash ? user.password_hash : DUMMY_BCRYPT_HASH;
+    const passwordMatches = await bcrypt.compare(rawPassword, hashToCompare);
+
+    if (!user || !user.password_hash || !passwordMatches) {
+      return NextResponse.json({ error: UNIFORM_LOGIN_ERROR }, { status: 401 });
     }
 
-    const passwordMatches = await bcrypt.compare(rawPassword, user.password_hash);
-    if (!passwordMatches) {
+    // Only disclose suspension after credentials match (prevents probing blocked usernames)
+    if (user.is_blocked) {
       return NextResponse.json(
-        { error: 'Invalid username or password.' },
-        { status: 401 }
+        { error: 'This account has been suspended by an administrator.' },
+        { status: 403 }
       );
     }
 

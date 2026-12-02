@@ -235,6 +235,26 @@ export function validateStandWritePayload(raw: unknown): StandPayloadValidationR
     }
 
     if (
+      typeof candidate.countyId === 'string' &&
+      stripControlChars(candidate.countyId).length > 40
+    ) {
+      return {
+        ok: false,
+        error: `Stand "${cleanName}" county identifier exceeds maximum length.`,
+      };
+    }
+
+    if (
+      typeof candidate.areaId === 'string' &&
+      stripControlChars(candidate.areaId).length > 64
+    ) {
+      return {
+        ok: false,
+        error: `Stand "${cleanName}" area identifier exceeds maximum length.`,
+      };
+    }
+
+    if (
       typeof candidate.lat !== 'number' ||
       typeof candidate.lon !== 'number' ||
       !isWithinMichiganBounds(candidate.lat, candidate.lon)

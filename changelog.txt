@@ -1101,3 +1101,63 @@ Verification:
 - Ran `npx tsc --noEmit` — passed with zero errors.
 - Ran `npm run lint` — passed with zero errors.
 - Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack).
+
+
+[2026-12-02] Google Play Store Readiness: Privacy Policy (/privacy), Self-Service Account Deletion, Persistent DB Rate Limits & Offline SW Fallback
+--------------------------------------------------------------------------------
+
+Added Files:
+- src/app/privacy/page.tsx
+  - Created public, Google Play-compliant **Privacy Policy** (`/privacy`)
+    detailing optional username/bcrypt credentials, cloud-synced stand
+    coordinates, browser `localStorage`/PWA caching, optional GPS map centering,
+    third-party weather/map tile services (Open-Meteo, RainViewer, NEXRAD,
+    OpenStreetMap, OpenTopoMap, Esri), self-service & email account deletion,
+    and contact info (`info@urbancowboy.us` / Urban Cowboy Restorations).
+- src/app/api/auth/account/route.ts
+  - Added `DELETE /api/auth/account` requiring an active verified session,
+    per-IP rate limit (5/15m), non-admin guard, and current password
+    confirmation (`bcryptjs.compare`), permanently deleting rows from
+    `user_stands` and `users` and clearing the `wt_session` cookie.
+- src/components/AccountSettingsModal.tsx
+  - Added signed-in **Account Settings** modal featuring account summary,
+    `/privacy` link, and a **Delete Account** danger zone requiring current
+    password + explicit confirmation checkbox.
+
+Modified Files:
+- src/lib/db.ts & src/lib/security.ts
+  - Added PostgreSQL `rate_limits` table and atomic
+    `incrementPersistentRateLimit()` so per-IP rate limits persist across
+    Vercel serverless cold starts (priority: Upstash Redis REST -> PostgreSQL
+    `rate_limits` -> in-memory fallback).
+  - Added `deleteUserAccount(userId)` explicitly deleting `user_stands` and
+    `users`.
+- src/app/api/auth/register/route.ts & src/app/api/auth/login/route.ts
+  - Unified registration error responses across taken, reserved, and
+    disposable-token usernames and added constant-time `bcrypt` verification
+    with uniform `Invalid username or password.` responses on login to prevent
+    username enumeration (revealing suspension only after password verification).
+- src/lib/standDefaults.ts & src/app/api/stands/route.ts
+  - Added explicit max string length checks on `countyId` (`<= 40`), `areaId`
+    (`<= 64`), and `activeStandId` (`<= 64`).
+- src/app/page.tsx & src/components/Footer.tsx
+  - Added **Account** modal trigger and deletion confirmation banner to the
+    dashboard account bar, and added a **Privacy Policy** (`/privacy`) link to
+    the global footer.
+- src/components/HuntMapCanvas.tsx
+  - Added `target="_blank" rel="noopener noreferrer"` to the OpenStreetMap
+    copyright attribution link so 100% of external links open safely.
+- public/sw.js
+  - Bumped `SHELL_CACHE` to `whitetail-shell-v5`, pre-cached `/guide` and
+    `/privacy`, added a branded inline dark-mode offline HTML fallback screen
+    for uncached navigations (preventing browser/TWA offline error pages), and
+    added JSON 503 fallback for uncached offline Open-Meteo requests.
+- agentreference.txt
+  - Updated File Map with `/privacy`, `/api/auth/account`,
+    `AccountSettingsModal.tsx`, `rate_limits`, and `public/sw.js` `v5`.
+
+Verification:
+- Ran `npx tsc --noEmit` — passed with zero errors.
+- Ran `npm run lint` — passed with zero errors.
+- Ran `npm run build` — passed with zero errors (Next.js 16.4.6 Turbopack;
+  `/privacy` prerendered as static HTML and `/api/auth/account` dynamic).

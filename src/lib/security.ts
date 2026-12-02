@@ -1,7 +1,8 @@
 // src/lib/security.ts
 // Server-side abuse prevention: disposable email blocklist, honeypot & timing
-// bot checks, per-IP rate limiting (Upstash Redis REST + in-memory fallback),
-// and optional Cloudflare Turnstile token verification.
+// bot checks, persistent per-IP rate limiting (Upstash Redis REST -> PostgreSQL
+// rate_limits table -> in-memory fallback), and optional Cloudflare Turnstile.
+import { incrementPersistentRateLimit, isDatabaseConfigured } from './db';
 
 /**
  * Curated blocklist of common throwaway / disposable email domains.
@@ -235,9 +236,10 @@ function checkInMemoryRateLimit(
 }
 
 /**
- * Distributed-ready per-IP rate limiter:
- * Uses Upstash Redis REST (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`)
- * when configured in Vercel, falling back cleanly to an in-memory fixed window.
+ * Distributed-ready persistent per-IP rate limiter:
+ * 1) Upstash Redis REST (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`)
+ * 2) PostgreSQL `rate_limits` table (persists across Vercel serverless cold starts)
+ * 3) In-memory fixed-window fallback (local dev without DB/Redis)
  */
 export async function checkRateLimit(params: {
   request: Request;
@@ -283,7 +285,26 @@ export async function checkRateLimit(params: {
         };
       }
     } catch {
-      // Fall back to in-memory limiter if Upstash is temporarily unreachable
+      // Fall through to PostgreSQL or in-memory limiter
+    }
+  }
+
+  if (isDatabaseConfigured()) {
+    try {
+      const { count, retryAfterSeconds } = await incrementPersistentRateLimit(
+        key,
+        params.windowSeconds
+      );
+      if (count > params.limit) {
+        return { allowed: false, remaining: 0, retryAfterSeconds };
+      }
+      return {
+        allowed: true,
+        remaining: Math.max(0, params.limit - count),
+        retryAfterSeconds,
+      };
+    } catch {
+      // Fall back to in-memory limiter if DB is temporarily unreachable
     }
   }
 
